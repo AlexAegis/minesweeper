@@ -106,7 +106,7 @@
 					internals.unlockedScheme$.set(!next);
 				}}
 				icon={next ? w2kCheckmark : ''}
-				title="Regardless of your UI scheme, Minesweeper always looked like the 98/Classic scheme. Here you can turn it off and see how it would like with the system scheme."
+				title="Regardless of your UI scheme, Minesweeper always looked like the 98/Classic scheme. Here you can turn it off and see how it would look like with the system scheme."
 			>
 				Unlock Color Scheme
 			</Button>
@@ -147,7 +147,7 @@
 <Dropdown title={'Help'} hotkeyLetter={'H'} bind:active>
 	<Button
 		look={ButtonLook.CONTEXT_MENU_ITEM}
-		onclick={() => window.open(packageMetadata.homepage, '_blank')}
+		onclick={() => window.open(packageMetadata.homepage, '_blank', 'noopener,noreferrer')}
 	>
 		Github
 	</Button>
