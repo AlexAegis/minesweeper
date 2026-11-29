@@ -7,6 +7,7 @@
 		w2kStandardColorScheme,
 		type ColorRgb,
 		type DesktopColorScheme,
+		type DesktopScheme,
 		type DesktopSlice,
 	} from '@w2k/ui';
 	import { map } from 'rxjs';
@@ -30,29 +31,29 @@
 		onChange = undefined,
 	}: Props = $props();
 
-	// The unsaved scheme forked off a built-in by editing it. Named after its
-	// origin, like 'Standard Scheme *'. When the dialog opens while a custom
-	// scheme is already active, its origin is unknown. Until a fork exists (the
-	// name is empty), the entry is left out of the selector entirely.
 	// svelte-ignore state_referenced_locally
 	let customSchemeName = $state(
 		desktopSlice.activeSchemeKind$.value === 'custom-scheme' ? 'Custom Scheme' : '',
 	);
 
+	// svelte-ignore state_referenced_locally
+	let customSchemeData: DesktopColorScheme | undefined = $state(
+		desktopSlice.activeSchemeKind$.value === 'custom-scheme'
+			? cloneDesktopColorScheme(temporaryScheme)
+			: undefined,
+	);
+
 	let item: keyof DesktopColorScheme | undefined = $state(undefined);
-	// Start on the scheme that is currently active; edits fork into the blank
-	// 'custom-scheme' entry so the built-in schemes are never modified.
 	// svelte-ignore state_referenced_locally
 	let scheme: string | undefined = $state(desktopSlice.activeSchemeKind$.value);
 
 	function selectScheme(): void {
-		// The custom entry holds the current (already cloned) edits, there is
-		// nothing to load for it.
 		if (scheme === 'custom-scheme') {
+			if (customSchemeData) {
+				temporaryScheme = cloneDesktopColorScheme(customSchemeData);
+			}
 			return;
 		}
-		// Clone so editing never writes back into the stored schemes (the built-in
-		// ones are immutable) or the shared scheme constants.
 		temporaryScheme = cloneDesktopColorScheme(
 			(scheme ? desktopSlice.schemes$.value[scheme]?.data : undefined) ??
 				w2kStandardColorScheme,
@@ -62,18 +63,18 @@
 	function editColor(colorKey: 'color1' | 'color2', color: ColorRgb): void {
 		if (item && temporaryScheme[item]?.[colorKey]) {
 			temporaryScheme[item][colorKey] = color;
-			// Editing any scheme turns the selection into the unsaved custom scheme,
-			// named after the scheme it forked off, leaving the original untouched.
+			customSchemeData = cloneDesktopColorScheme(temporaryScheme);
 			if (scheme !== 'custom-scheme') {
 				customSchemeName = `${(scheme && $allSchemeNames$[scheme]) || 'Custom Scheme'} *`;
 				scheme = 'custom-scheme';
 			}
 		}
 	}
+
 	let allSchemeNames$ = $derived(
 		desktopSlice.dicedSchemes.items$.pipe(
 			map((items) => {
-				const sortedItems = items.sort((a, b) =>
+				const sortedItems = items.toSorted((a, b) =>
 					a.displayName.localeCompare(b.displayName),
 				);
 				const sortedEntries: [string, string][] = sortedItems.map((data) => [
@@ -84,18 +85,25 @@
 			}),
 		),
 	);
+
 	let schemeOptions = $derived(
 		customSchemeName
 			? { ...$allSchemeNames$, 'custom-scheme': customSchemeName }
 			: $allSchemeNames$,
 	);
+
+	let previewSchemeKind: DesktopScheme['kind'] = $derived(
+		scheme === 'standard-scheme' || scheme === 'classic-scheme' ? scheme : 'custom-scheme',
+	);
+
 	$effect(() => {
 		onChange?.(temporaryScheme);
 	});
 </script>
 
 <div>
-	<AppearancePreview desktopColorScheme={temporaryScheme}></AppearancePreview>
+	<AppearancePreview desktopColorScheme={temporaryScheme} schemeKind={previewSchemeKind}
+	></AppearancePreview>
 	<div class="options">
 		<Select
 			name="schemeSelector"
@@ -118,10 +126,12 @@
 		></Select>
 		<label for="schemeItem" style="grid-row: 3; grid-column: 1;">Item:</label>
 
-		<ColorPicker style="grid-row: 4; grid-column: 2;" disabled></ColorPicker>
+		<ColorPicker id="schemeItemSize" style="grid-row: 4; grid-column: 2;" disabled
+		></ColorPicker>
 		<label for="schemeItemSize" style="grid-row: 3; grid-column: 2;">Size:</label>
 
 		<ColorPicker
+			id="schemeItemColor1"
 			style="grid-row: 4; grid-column: 3;"
 			disabled={item === undefined || temporaryScheme[item]?.color1 === undefined}
 			color={item && temporaryScheme[item]?.color1}
@@ -132,6 +142,7 @@
 		<label for="schemeItemColor1" style="grid-row: 3; grid-column: 3;">Color 1:</label>
 
 		<ColorPicker
+			id="schemeItemColor2"
 			style="grid-row: 4; grid-column: 4;"
 			disabled={item === undefined || temporaryScheme[item]?.color2 === undefined}
 			color={item && temporaryScheme[item]?.color2}
@@ -145,13 +156,16 @@
 		></select>
 		<label for="schemeFont" style="grid-row: 5; grid-column: 1;">Font:</label>
 
-		<ColorPicker style="grid-row: 6; grid-column: 2;" disabled></ColorPicker>
+		<ColorPicker id="schemeFontSize" style="grid-row: 6; grid-column: 2;" disabled
+		></ColorPicker>
 		<label for="schemeFontSize" style="grid-row: 5; grid-column: 2;">Size:</label>
 
-		<ColorPicker style="grid-row: 6; grid-column: 3;" disabled></ColorPicker>
+		<ColorPicker id="schemeFontColor1" style="grid-row: 6; grid-column: 3;" disabled
+		></ColorPicker>
 		<label for="schemeFontColor1" style="grid-row: 5; grid-column: 3;">Color 1:</label>
 
-		<ColorPicker style="grid-row: 6; grid-column: 4;" disabled></ColorPicker>
+		<ColorPicker id="schemeFontColor2" style="grid-row: 6; grid-column: 4;" disabled
+		></ColorPicker>
 		<label for="schemeFontColor2" style="grid-row: 5; grid-column: 4;">Color 2:</label>
 	</div>
 </div>

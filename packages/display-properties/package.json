@@ -1,6 +1,6 @@
 {
 	"name": "@w2k/display-properties",
-	"description": "The display properies window implementing appearance settings",
+	"description": "The display properties window implementing appearance settings",
 	"version": "4.1.0",
 	"archetype": {
 		"platform": "web",

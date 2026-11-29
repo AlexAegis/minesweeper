@@ -3,23 +3,39 @@
 		Button,
 		ButtonLook,
 		Window,
+		areDesktopColorSchemesEqual,
 		desktopColorSchemeToCssVariables,
 		joinStyleMap,
+		w2kClassicColorScheme,
+		w2kStandardColorScheme,
 		type DesktopColorScheme,
+		type DesktopScheme,
 	} from '@w2k/ui';
 
 	interface Props {
 		desktopColorScheme: DesktopColorScheme;
+		schemeKind?: DesktopScheme['kind'] | undefined;
 	}
 
-	let { desktopColorScheme }: Props = $props();
+	let { desktopColorScheme, schemeKind = undefined }: Props = $props();
+
+	let resolvedSchemeKind: DesktopScheme['kind'] = $derived(
+		schemeKind ??
+			(areDesktopColorSchemesEqual(w2kStandardColorScheme, desktopColorScheme)
+				? 'standard-scheme'
+				: areDesktopColorSchemesEqual(w2kClassicColorScheme, desktopColorScheme)
+					? 'classic-scheme'
+					: 'custom-scheme'),
+	);
 </script>
 
 <!-- inert: the preview shows real window components but is only a picture,
 	it must not react to pointer, focus or keyboard interactions -->
 <div
-	class="appearance-preview custom-scheme w2k"
-	style={joinStyleMap(desktopColorSchemeToCssVariables(desktopColorScheme))}
+	class="appearance-preview {resolvedSchemeKind} w2k"
+	style={resolvedSchemeKind === 'custom-scheme'
+		? joinStyleMap(desktopColorSchemeToCssVariables(desktopColorScheme))
+		: undefined}
 	inert
 >
 	<Window
