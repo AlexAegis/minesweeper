@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Observer } from 'svelte-rxjs-observer';
+	import { getSpawnRectangle } from '../helpers/get-spawn-rectangle.function';
 	import type { GrippyContainer } from '../helpers/grippy';
 	import {
 		getWorkspaceRectangle,
@@ -36,7 +37,7 @@
 						return false;
 					}
 
-					const shortcutArea = element.getBoundingClientRect();
+					const shortcutArea = getSpawnRectangle(element);
 					return areRectanglesOverlapping(shortcutArea, shiftedSelectArea);
 				})
 				.map(([shortcutId]) => Number.parseInt(shortcutId, 10));

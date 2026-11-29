@@ -24,7 +24,7 @@ export const areRectanglesOverlapping = (a: Rectangle, b: Rectangle): boolean =>
 	return !noHorizontalOverlap && !noVerticalOverlap;
 };
 
-export const substractRectangles = (a: Rectangle, b: Rectangle): Rectangle => {
+export const subtractRectangles = (a: Rectangle, b: Rectangle): Rectangle => {
 	return {
 		x: b.x - a.x,
 		y: b.y - a.y,

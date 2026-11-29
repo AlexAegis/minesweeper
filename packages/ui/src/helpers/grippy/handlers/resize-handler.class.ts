@@ -1,7 +1,6 @@
 import { type Defined } from '@alexaegis/common';
-import { substractRectangles, type Rectangle } from '../../../components/rectangle.interface.js';
+import { subtractRectangles, type Rectangle } from '../../../components/rectangle.interface.js';
 import { checkStyleResult } from '../../movable-window.js';
-import type { GrippyContainer } from '../grippy.js';
 import {
 	Handler,
 	normalizeHandlerOptions,
@@ -64,10 +63,8 @@ const isAtTopEdge = (
 	event: Vec2,
 	rectangle: Rectangle,
 	options: Pick<NormalizedResizeHandlerOptions, 'edgeInnerWidth'>,
-	container: GrippyContainer,
 ): boolean => {
-	const padding = (options.edgeInnerWidth + 1) * container.options.zoom;
-
+	const padding = options.edgeInnerWidth + 1;
 	const horizontallyWithin = rectangle.x <= event.x && event.x <= rectangle.x + rectangle.width;
 	const verticallyWithin = rectangle.y <= event.y && event.y <= rectangle.y + padding;
 
@@ -78,10 +75,8 @@ const isAtBottomEdge = (
 	event: Vec2,
 	rectangle: Rectangle,
 	options: Pick<NormalizedResizeHandlerOptions, 'edgeInnerWidth'>,
-	container: GrippyContainer,
 ): boolean => {
-	const padding = (options.edgeInnerWidth + 1) * container.options.zoom;
-
+	const padding = options.edgeInnerWidth + 1;
 	const horizontallyWithin = rectangle.x <= event.x && event.x <= rectangle.x + rectangle.width;
 	const verticallyWithin =
 		rectangle.y + rectangle.height - padding <= event.y &&
@@ -94,9 +89,8 @@ const isAtLeftEdge = (
 	event: Vec2,
 	rectangle: Rectangle,
 	options: Pick<NormalizedResizeHandlerOptions, 'edgeInnerWidth'>,
-	container: GrippyContainer,
 ): boolean => {
-	const padding = (options.edgeInnerWidth + 1) * container.options.zoom;
+	const padding = options.edgeInnerWidth + 1;
 	const horizontallyWithin = rectangle.x <= event.x && event.x <= rectangle.x + padding;
 	const verticallyWithin = rectangle.y <= event.y && event.y <= rectangle.y + rectangle.height;
 
@@ -107,9 +101,8 @@ const isAtRightEdge = (
 	position: Vec2,
 	rectangle: Rectangle,
 	options: Pick<NormalizedResizeHandlerOptions, 'edgeInnerWidth'>,
-	container: GrippyContainer,
 ): boolean => {
-	const padding = (options.edgeInnerWidth + 1) * container.options.zoom;
+	const padding = options.edgeInnerWidth + 1;
 	const horizontallyWithin =
 		rectangle.x + rectangle.width - padding <= position.x &&
 		position.x <= rectangle.x + rectangle.width;
@@ -122,20 +115,14 @@ const isAtRightEdge = (
 export type EdgeSegment = 'n' | 'e' | 's' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 const getEdgeSegment = (
-	event: Vec2,
+	position: Vec2,
 	rectangle: Rectangle,
 	options: Pick<NormalizedResizeHandlerOptions, 'edgeInnerWidth' | 'enabledEdges'>,
-	container: GrippyContainer,
 ): EdgeSegment | undefined => {
-	const position: Vec2 = {
-		x: event.x,
-		y: event.y,
-	};
-
-	const w = isAtLeftEdge(position, rectangle, options, container);
-	const e = isAtRightEdge(position, rectangle, options, container);
-	const n = isAtTopEdge(position, rectangle, options, container);
-	const s = isAtBottomEdge(position, rectangle, options, container);
+	const w = isAtLeftEdge(position, rectangle, options);
+	const e = isAtRightEdge(position, rectangle, options);
+	const n = isAtTopEdge(position, rectangle, options);
+	const s = isAtBottomEdge(position, rectangle, options);
 
 	if (n && w && options.enabledEdges?.nw !== false) {
 		return 'nw';
@@ -158,29 +145,16 @@ const getEdgeSegment = (
 	}
 };
 
-const isWesternEdge = (edge: EdgeSegment): boolean => {
-	return edge.includes('w');
-};
+const isWesternEdge = (edge: EdgeSegment): boolean => edge.includes('w');
+const isEasternEdge = (edge: EdgeSegment): boolean => edge.includes('e');
+const isNorthernEdge = (edge: EdgeSegment): boolean => edge.includes('n');
+const isSouthernEdge = (edge: EdgeSegment): boolean => edge.includes('s');
 
-const isEasternEdge = (edge: EdgeSegment): boolean => {
-	return edge.includes('e');
-};
+const edgeMovesOnHorizontalAxis = (edge: EdgeSegment): boolean =>
+	isEasternEdge(edge) || isWesternEdge(edge);
 
-const isNorthernEdge = (edge: EdgeSegment): boolean => {
-	return edge.includes('n');
-};
-
-const isSouthernEdge = (edge: EdgeSegment): boolean => {
-	return edge.includes('s');
-};
-
-const edgeMovesOnHorizontalAxis = (edge: EdgeSegment): boolean => {
-	return isEasternEdge(edge) || isWesternEdge(edge);
-};
-
-const edgeMovesOnVerticalAxis = (edge: EdgeSegment): boolean => {
-	return isNorthernEdge(edge) || isSouthernEdge(edge);
-};
+const edgeMovesOnVerticalAxis = (edge: EdgeSegment): boolean =>
+	isNorthernEdge(edge) || isSouthernEdge(edge);
 
 const cursorMap: Record<EdgeSegment, string> = {
 	e: 'ew-resize',
@@ -198,21 +172,17 @@ export interface AxisLockContext {
 	yAxisLocked: boolean;
 }
 
-const dropLockedAxes = (vec: Vec2, options: AxisLockContext): Vec2 => {
-	return {
-		x: options.xAxisLocked ? 0 : vec.x,
-		y: options.yAxisLocked ? 0 : vec.y,
-	};
-};
+const dropLockedAxes = (vec: Vec2, options: AxisLockContext): Vec2 => ({
+	x: options.xAxisLocked ? 0 : vec.x,
+	y: options.yAxisLocked ? 0 : vec.y,
+});
 
-const axisLockCursorData = (cursorData: CursorData, options: AxisLockContext): CursorData => {
-	return {
-		client: dropLockedAxes(cursorData.client, options),
-		delta: dropLockedAxes(cursorData.delta, options),
-		total: dropLockedAxes(cursorData.total, options),
-		origin: cursorData.origin,
-	};
-};
+const axisLockCursorData = (cursorData: CursorData, options: AxisLockContext): CursorData => ({
+	client: dropLockedAxes(cursorData.client, options),
+	delta: dropLockedAxes(cursorData.delta, options),
+	total: dropLockedAxes(cursorData.total, options),
+	origin: cursorData.origin,
+});
 
 const snap = <T extends Partial<Rectangle>>(resize: T): T => {
 	if (resize.height !== undefined) {
@@ -235,14 +205,13 @@ const calculateResizeData = (
 	cursorData: CursorData,
 	context: ResizeActionContext,
 	options: { target: Element },
-	container: GrippyContainer,
 ): Rectangle => {
 	snap(context.originalSize);
 
-	let width = context.originalSize.width / container.options.zoom;
-	let height = context.originalSize.height / container.options.zoom;
-	let x = context.originalSize.x / container.options.zoom;
-	let y = context.originalSize.y / container.options.zoom;
+	let width = context.originalSize.width;
+	let height = context.originalSize.height;
+	let x = context.originalSize.x;
+	let y = context.originalSize.y;
 
 	if (context.eastern) {
 		width += cursorData.total.x;
@@ -271,25 +240,20 @@ const calculateResizeData = (
 
 	snap(resize);
 
-	// Verify
 	const styleCheck = checkStyleResult(options.target as HTMLElement, resize);
-	const after = container.zoomRectangle(styleCheck.after);
-	if (context.western && width <= after.width) {
+	const after = styleCheck.after;
+	if (context.western && after.width > 0 && width <= after.width) {
 		const originalRight = context.originalSize.x + context.originalSize.width;
 
 		resize.width = after.width;
 		resize.x = originalRight - after.width;
-		resize.x /= container.options.zoom;
-		resize.width /= container.options.zoom;
 	}
 
-	if (context.northern && height <= after.height) {
+	if (context.northern && after.height > 0 && height <= after.height) {
 		const originalBottom = context.originalSize.y + context.originalSize.height;
 
 		resize.height = after.height;
 		resize.y = originalBottom - after.height;
-		resize.y /= container.options.zoom;
-		resize.height /= container.options.zoom;
 	}
 
 	snap(resize);
@@ -313,98 +277,18 @@ type ResizeActionContext = PointerEventActionContext &
 
 export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 	private actionContext: ResizeActionContext | undefined;
-	private debugElement: HTMLCanvasElement | undefined;
+
 	override preferredCursor(event: PointerEvent): string | undefined {
 		if (this.actionContext) {
 			return cursorMap[this.actionContext.initialEdge];
-		} else {
-			const rectangle = this.container.zoomRectangle(
-				this.options.handle.getBoundingClientRect(),
-			);
-
-			const edgeSegment = getEdgeSegment(
-				this.container.offsetWithContainer(event),
-				rectangle,
-				this.options,
-				this.container,
-			);
-			return edgeSegment ? cursorMap[edgeSegment] : undefined;
 		}
-	}
-
-	override initialize(): void {
-		if (this.container.options.debug) {
-			this.debugElement = this.createDebugElement();
-		}
-	}
-
-	override everyMove(_pointerEvent: PointerEvent): void {
-		if (this.debugElement) {
-			this.updateDebugElementPosition(this.debugElement);
-		}
-	}
-
-	private createDebugElement(): HTMLCanvasElement {
-		const body = document.querySelector('body');
-		const existingDebugElement = document.querySelector('#debugElement');
-		if (existingDebugElement) {
-			existingDebugElement.remove();
-		}
-		if (body) {
-			const containerRect = this.container.getContainerRect();
-			const debugElement = document.createElement('canvas');
-			debugElement.id = 'debugElement';
-			debugElement.style.pointerEvents = 'none';
-			debugElement.style.opacity = '0.5';
-			debugElement.style.backgroundColor = 'red';
-			debugElement.style.display = 'block';
-			debugElement.style.position = 'fixed';
-			debugElement.style.zIndex = '999999';
-			debugElement.style.left = `${containerRect.x.toString()}px`;
-			debugElement.style.top = `${containerRect.y.toString()}px`;
-			debugElement.style.width = body.offsetWidth.toString() + 'px';
-			debugElement.style.height = body.offsetHeight.toString() + 'px';
-			debugElement.width = body.offsetWidth;
-			debugElement.height = body.offsetHeight;
-			this.updateDebugElementPosition(debugElement);
-
-			body.append(debugElement);
-			return debugElement;
-		} else {
-			throw new Error('nobody is here');
-		}
-	}
-
-	private updateDebugElementPosition(element: HTMLCanvasElement): void {
-		const context = element.getContext('2d');
 		const rectangle = this.container.zoomRectangle(this.options.handle.getBoundingClientRect());
-		if (context) {
-			context.clearRect(0, 0, element.width, element.height);
-
-			context.fillStyle = 'rgb(10, 10, 250)';
-			context.fillRect(10, 10, 20, 20);
-
-			const resolution = 2;
-			for (let x = rectangle.x; x < rectangle.x + rectangle.width; x += resolution) {
-				for (let y = rectangle.y; y < rectangle.y + rectangle.height; y += resolution) {
-					const vec: Vec2 = {
-						x,
-						y,
-					};
-
-					const edge = getEdgeSegment(
-						vec,
-						rectangle,
-						{ edgeInnerWidth: 5 },
-						this.container,
-					);
-					if (edge) {
-						context.fillStyle = 'rgb(40, 220, 40)';
-						context.fillRect(x, y, resolution, resolution);
-					}
-				}
-			}
-		}
+		const edgeSegment = getEdgeSegment(
+			this.container.getEventPositionWithOffset(event),
+			rectangle,
+			this.options,
+		);
+		return edgeSegment ? cursorMap[edgeSegment] : undefined;
 	}
 
 	begin(event: PointerEvent): void {
@@ -416,15 +300,15 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 		);
 
 		const edge = getEdgeSegment(
-			this.container.offsetWithContainer(event),
+			this.container.getEventPositionWithOffset(event),
 			handleRect,
 			this.options,
-			this.container,
 		);
 		if (edge) {
+			const pointerPos = this.container.getEventPositionWithOffset(event);
 			this.actionContext = {
-				pointerOrigin: this.container.getEventPositionWithOffset(event),
-				lastPointerPositon: this.container.getEventPositionWithOffset(event),
+				pointerOrigin: pointerPos,
+				lastPointerPosition: pointerPos,
 				originalSize: { ...targetRect },
 				initialEvent: event,
 				initialEdge: edge,
@@ -442,12 +326,7 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 
 			const cursor = calculateCursorData(event, this.actionContext, this.container);
 			const axisLockedCursorData = axisLockCursorData(cursor, this.actionContext);
-			const resize = calculateResizeData(
-				cursor,
-				this.actionContext,
-				this.options,
-				this.container,
-			);
+			const resize = calculateResizeData(cursor, this.actionContext, this.options);
 
 			this.options.listeners?.resizeBegin?.({
 				handle: this.options.handle,
@@ -456,8 +335,8 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 				cursor,
 				axisLockedCursorData,
 				resize,
-				resizeDelta: substractRectangles(this.actionContext.lastSize, resize),
-				resizeTotalDelta: substractRectangles(this.actionContext.originalSize, resize),
+				resizeDelta: subtractRectangles(this.actionContext.lastSize, resize),
+				resizeTotalDelta: subtractRectangles(this.actionContext.originalSize, resize),
 			});
 		}
 	}
@@ -466,12 +345,7 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 		if (this.actionContext) {
 			const cursor = calculateCursorData(event, this.actionContext, this.container);
 			const axisLockedCursorData = axisLockCursorData(cursor, this.actionContext);
-			const resize = calculateResizeData(
-				cursor,
-				this.actionContext,
-				this.options,
-				this.container,
-			);
+			const resize = calculateResizeData(cursor, this.actionContext, this.options);
 
 			this.options.listeners?.resize?.({
 				handle: this.options.handle,
@@ -480,11 +354,11 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 				cursor,
 				axisLockedCursorData,
 				resize,
-				resizeDelta: substractRectangles(this.actionContext.lastSize, resize),
-				resizeTotalDelta: substractRectangles(this.actionContext.originalSize, resize),
+				resizeDelta: subtractRectangles(this.actionContext.lastSize, resize),
+				resizeTotalDelta: subtractRectangles(this.actionContext.originalSize, resize),
 			});
 
-			this.actionContext.lastPointerPositon = cursor.client;
+			this.actionContext.lastPointerPosition = cursor.client;
 			this.actionContext.lastSize = resize;
 		}
 	}
@@ -493,12 +367,7 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 		if (this.actionContext) {
 			const cursor = calculateCursorData(event, this.actionContext, this.container);
 			const axisLockedCursorData = axisLockCursorData(cursor, this.actionContext);
-			const resize = calculateResizeData(
-				cursor,
-				this.actionContext,
-				this.options,
-				this.container,
-			);
+			const resize = calculateResizeData(cursor, this.actionContext, this.options);
 
 			this.options.listeners?.resizeEnd?.({
 				handle: this.options.handle,
@@ -507,11 +376,11 @@ export class ResizeHandler extends Handler<NormalizedResizeHandlerOptions> {
 				cursor,
 				axisLockedCursorData,
 				resize,
-				resizeDelta: substractRectangles(this.actionContext.lastSize, resize),
-				resizeTotalDelta: substractRectangles(this.actionContext.originalSize, resize),
+				resizeDelta: subtractRectangles(this.actionContext.lastSize, resize),
+				resizeTotalDelta: subtractRectangles(this.actionContext.originalSize, resize),
 			});
 
-			this.actionContext.lastPointerPositon = cursor.client;
+			this.actionContext.lastPointerPosition = cursor.client;
 			this.actionContext.lastSize = resize;
 		}
 

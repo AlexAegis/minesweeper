@@ -26,7 +26,7 @@ export const normalizeHandlerOptions = (options: HandlerOptions): NormalizedHand
 export interface PointerEventActionContext {
 	initialEvent: PointerEvent;
 	pointerOrigin: Vec2;
-	lastPointerPositon: Vec2;
+	lastPointerPosition: Vec2;
 }
 
 export interface ElementActionContext {
@@ -47,7 +47,6 @@ export abstract class Handler<Options extends HandlerOptions = HandlerOptions> {
 	}
 
 	initialize?(): void;
-	everyMove?(pointerEvent: PointerEvent): void;
 	destroy?(): void;
 
 	abstract begin(pointerEvent: PointerEvent): void;
