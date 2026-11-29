@@ -24,8 +24,17 @@
 <Button
 	look={ButtonLook.CONTEXT_MENU_ITEM}
 	icon={w2kTaskbarRestoreIcon}
-	disabled={!windowState.resizable || !windowState.active || windowState.maximized !== true}
-	onclick={() => windowSlice.internals.maximized$.set('start-restoring')}
+	disabled={!(
+		windowState.minimized === true ||
+		(windowState.resizable && windowState.maximized === true)
+	)}
+	onclick={() => {
+		if (windowState.minimized === true) {
+			desktopSlice.desktop$.internals.actions.activateProgram.next(windowState.processId);
+		} else {
+			windowSlice.internals.maximized$.set('start-restoring');
+		}
+	}}
 >
 	Restore
 </Button>

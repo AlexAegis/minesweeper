@@ -23,7 +23,7 @@
 	<!-- <ColorSelectButton {unknown gray 160 160 164 mostly}></ColorSelectButton> -->
 </div>
 <hr />
-<Button>Other...</Button>
+<Button disabled>Other...</Button>
 {#if customColor}
 	<ColorSelectButton color={customColor} {onSelect}></ColorSelectButton>
 {/if}

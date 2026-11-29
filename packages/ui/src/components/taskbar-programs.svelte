@@ -13,7 +13,7 @@
 	let windowKeys$ = $derived(desktopSlice.dicedWindows.keys$);
 </script>
 
-{#each $windowKeys$ as windowKey}
+{#each $windowKeys$ as windowKey (windowKey)}
 	{@const windowSlice = desktopSlice.dicedWindows.get(windowKey)}
 	<Observer observable={windowSlice}>
 		{#snippet children({ next }: { next: WindowState })}

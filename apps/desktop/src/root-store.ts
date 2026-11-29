@@ -1,5 +1,10 @@
 import { Scope } from '@tinyslice/core';
-import { createDesktopSlice, type DesktopSlice, type ProgramId } from '@w2k/ui';
+import {
+	createDesktopSlice,
+	isValidDesktopState,
+	type DesktopSlice,
+	type ProgramId,
+} from '@w2k/ui';
 
 import { browser } from '$app/environment';
 import { initializeStoreBrowserFeatures } from '@w2k/core';
@@ -50,8 +55,8 @@ export const desktopSlice: DesktopSlice = createDesktopSlice(
 );
 
 if (browser) {
-	initializeStoreBrowserFeatures(desktopSlice.desktop$);
-	// Has to happen after the persisted state was restored, it re-applies the
-	// program definitions this build ships over the ones a save carries
+	initializeStoreBrowserFeatures(desktopSlice.desktop$, {
+		validateRetrieved: isValidDesktopState,
+	});
 	desktopSlice.reinstallPrograms();
 }

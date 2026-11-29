@@ -4,14 +4,20 @@ import {
 	PERSISTENCE_KEY,
 	initializeStoreBrowserFeatures,
 } from '@w2k/core';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { BaseWindowState, WindowState } from '../components/window-state.interface.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	initialWindowState,
+	type BaseWindowState,
+	type WindowState,
+} from '../components/window-state.interface.js';
+import { w2kClassicColorScheme, w2kStandardColorScheme } from '../scheme/desktop-color-scheme.js';
 import {
 	SHORTCUT_DISTANCE,
 	createDesktopSlice,
 	type DesktopState,
 	type ProgramState,
 } from './desktop.store.js';
+import { isValidDesktopState } from './validate-desktop-state.js';
 
 const testProgramInstallation: ProgramState = {
 	name: 'testProgram',
@@ -29,29 +35,43 @@ const startDesktop = () => {
 		testProgram: { attach, installEntry: testProgramInstallation },
 	});
 
-	// the same order, and for the same reason, the app starts up in
-	initializeStoreBrowserFeatures(desktopSlice.desktop$);
+	initializeStoreBrowserFeatures(desktopSlice.desktop$, {
+		validateRetrieved: isValidDesktopState,
+	});
 	desktopSlice.reinstallPrograms();
 
 	return desktopSlice;
 };
 
-const settle = (): Promise<void> =>
-	new Promise((resolve) => {
-		setTimeout(resolve, 300);
-	});
-
-/**
- * What an older build saved: the shortcut carried its own icon, an empty one
- * at that, and sat on the 32px grid of the time
- */
 const saveFromAnOlderBuild = (): DesktopState => {
 	const state = startDesktop().desktop$.value;
 	localStorage.clear();
 
 	return {
 		...state,
-		programs: { testProgram: { ...testProgramInstallation, icon: '' } },
+		programs: {
+			testProgram: { ...testProgramInstallation, icon: '' },
+			removedProgram: {
+				name: 'removedProgram',
+				icon: 'stale-icon',
+				initialWindowState: { title: 'Removed' },
+			},
+		},
+		schemes: {
+			...state.schemes,
+			'classic-scheme': {
+				key: 'classic-scheme',
+				displayName: 'Classic Scheme',
+				builtIn: true,
+				data: w2kStandardColorScheme,
+			},
+			'my-custom': {
+				key: 'my-custom',
+				displayName: 'My Custom',
+				builtIn: false,
+				data: w2kClassicColorScheme,
+			},
+		},
 		shortcuts: {
 			0: {
 				...state.shortcuts['0'],
@@ -66,6 +86,11 @@ const saveFromAnOlderBuild = (): DesktopState => {
 describe('a desktop with a persisted state', () => {
 	beforeEach(() => {
 		localStorage.clear();
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
 	});
 
 	it('should start fresh instead of restoring a save from an earlier schema', () => {
@@ -87,18 +112,94 @@ describe('a desktop with a persisted state', () => {
 		expect(desktopSlice.shortcuts$.value['0']?.position).toEqual({ x: 0, y: 0 });
 	});
 
-	it('should re-apply the installed programs over the ones a save carries', () => {
+	it('should ignore saves with null or invalid values for required nested keys and windows', () => {
+		const base = saveFromAnOlderBuild();
+		const validWindow: WindowState = {
+			...initialWindowState,
+			processId: '1',
+			program: 'testProgram',
+		};
+		const baseShortcut = base.shortcuts['0']!;
+		const corruptSaves = [
+			{ ...base, windows: null },
+			{ ...base, activeScheme: null },
+			{ ...base, activeScheme: { kind: 'standard-scheme', data: null } },
+			{ ...base, shortcuts: null },
+			{ ...base, activeProcessId: 123 },
+			{ ...base, windows: { '1': { ...validWindow, width: null } } },
+			{ ...base, windows: { '1': { ...validWindow, height: null } } },
+			{ ...base, windows: { '1': { ...validWindow, zIndex: 'high' } } },
+			{ ...base, windows: { '1': { ...validWindow, minimized: 'bogus' } } },
+			{ ...base, windows: { '1': { ...validWindow, program: 42 } } },
+			{ ...base, windows: { '1': { ...validWindow, titleBarIcon: 42 } } },
+			{ ...base, shortcuts: { '0': { ...baseShortcut, selected: 'yes' } } },
+			{ ...base, shortcuts: { '0': { ...baseShortcut, floating: null } } },
+			{ ...base, shortcuts: { '0': { ...baseShortcut, renaming: 1 } } },
+		];
+
+		for (const corruptSave of corruptSaves) {
+			localStorage.setItem(PERSISTENCE_KEY, JSON.stringify(corruptSave));
+			const desktopSlice = startDesktop();
+
+			expect(desktopSlice.desktop$.value.windows).toEqual({});
+			expect(desktopSlice.shortcuts$.value['0']?.position).toEqual({ x: 0, y: 0 });
+			expect(desktopSlice.desktop$.value.debug).toBe(false);
+		}
+	});
+
+	it('should replace installed programs, remove deleted ones, and refresh built-in schemes', () => {
 		localStorage.setItem(PERSISTENCE_KEY, JSON.stringify(saveFromAnOlderBuild()));
 
 		const desktopSlice = startDesktop();
 
 		expect(desktopSlice.programs$.value['testProgram']?.icon).toBe('test-icon');
+		expect(desktopSlice.programs$.value['removedProgram']).toBeUndefined();
+		expect(desktopSlice.schemes$.value['classic-scheme']?.data).toEqual(w2kClassicColorScheme);
+		expect(desktopSlice.schemes$.value['my-custom']?.displayName).toBe('My Custom');
+	});
+
+	it('should settle mid-transition minimized and maximized window stages after hydration', () => {
+		const base = saveFromAnOlderBuild();
+		const makeWindow = (
+			processId: string,
+			minimized: WindowState['minimized'],
+			maximized: WindowState['maximized'],
+		): WindowState => ({
+			...initialWindowState,
+			processId,
+			program: 'testProgram',
+			minimized,
+			maximized,
+		});
+
+		const saveWithTransitions: DesktopState = {
+			...base,
+			windows: {
+				'1': makeWindow('1', 'start-minimizing', 'start-maximizing'),
+				'2': makeWindow('2', 'minimizing', 'maximizing'),
+				'3': makeWindow('3', 'start-unminimizing', 'start-restoring'),
+				'4': makeWindow('4', 'unminimizing', 'restoring'),
+			},
+		};
+		localStorage.setItem(PERSISTENCE_KEY, JSON.stringify(saveWithTransitions));
+
+		const desktopSlice = startDesktop();
+		const windows = desktopSlice.windows$.value;
+
+		expect(windows['1']?.minimized).toBe(true);
+		expect(windows['1']?.maximized).toBe(true);
+		expect(windows['2']?.minimized).toBe(true);
+		expect(windows['2']?.maximized).toBe(true);
+		expect(windows['3']?.minimized).toBe(false);
+		expect(windows['3']?.maximized).toBe(false);
+		expect(windows['4']?.minimized).toBe(false);
+		expect(windows['4']?.maximized).toBe(false);
 	});
 
 	it('should restore a moved shortcut', async () => {
 		const movedPosition = { x: SHORTCUT_DISTANCE, y: SHORTCUT_DISTANCE * 2 };
 		startDesktop().dicedShortcuts.get(0).internals.position$.set(movedPosition);
-		await settle(); // saving is debounced
+		await vi.advanceTimersByTimeAsync(150);
 
 		expect(startDesktop().shortcuts$.value['0']?.position).toEqual(movedPosition);
 	});

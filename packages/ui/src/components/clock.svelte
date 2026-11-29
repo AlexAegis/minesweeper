@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { BehaviorSubject, combineLatest, interval, map, startWith } from 'rxjs';
+	import {
+		BehaviorSubject,
+		combineLatest,
+		distinctUntilChanged,
+		interval,
+		map,
+		startWith,
+	} from 'rxjs';
 	import { onMount } from 'svelte';
 
 	const language$ = new BehaviorSubject<string>('en');
@@ -17,6 +24,7 @@
 				minute: '2-digit',
 			}),
 		),
+		distinctUntilChanged(),
 	);
 
 	onMount(() => {

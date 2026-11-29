@@ -7,10 +7,9 @@ import {
 	getObjectKeysAsNumbers,
 	ifLatestFrom,
 	isNullish,
-	type ActionPacket,
 } from '@tinyslice/core';
 import { Coordinate, type CoordinateLike } from '@w2k/common';
-import { Observable, filter, map, merge, mergeMap, of, timer } from 'rxjs';
+import { filter, map, merge, mergeMap } from 'rxjs';
 
 import {
 	initialWindowState,
@@ -22,6 +21,7 @@ import { isNotNullish } from '@alexaegis/common';
 import { documentPointerDown$ } from '@w2k/core';
 
 import type { Rectangle } from '../components/rectangle.interface.js';
+import { getSpawnRectangle } from '../helpers/get-spawn-rectangle.function.js';
 import { addVec, vecComparator } from '../helpers/grippy/handlers/vec2.interface.js';
 import {
 	areDesktopColorSchemesEqual,
@@ -29,6 +29,7 @@ import {
 	w2kStandardColorScheme,
 	type DesktopColorScheme,
 } from '../scheme/desktop-color-scheme.js';
+import { createWindowTransitionScheduler, settleWindowTransitions } from './window-transitions.js';
 
 export type ProcessId = string;
 export type ProgramId = string;
@@ -97,8 +98,9 @@ export const isThereAWindowOriginatingFromPosition = (
 	return windows.some((win) => Coordinate.equal(win.position, position));
 };
 
-export const getWorkspaceRectangle = (): DOMRect | undefined => {
-	return document.querySelector('#workspace')?.getBoundingClientRect();
+export const getWorkspaceRectangle = (): Rectangle | undefined => {
+	const workspace = document.querySelector<HTMLElement>('#workspace');
+	return workspace ? getSpawnRectangle(workspace) : undefined;
 };
 
 export const centerRectangleIntoRectangle = (
@@ -198,7 +200,7 @@ export const resizeWindow = (
 		if (isNotNullish(resizeData.width) && resizeData.width >= nextWindowState.minWidth) {
 			nextWindowState.width = resizeData.width;
 
-			if (resizeData.x) {
+			if (isNotNullish(resizeData.x)) {
 				nextWindowState.position = {
 					...nextWindowState.position,
 					x: resizeData.x,
@@ -209,7 +211,7 @@ export const resizeWindow = (
 		if (isNotNullish(resizeData.height) && resizeData.height >= nextWindowState.minHeight) {
 			nextWindowState.height = resizeData.height;
 
-			if (resizeData.y) {
+			if (isNotNullish(resizeData.y)) {
 				nextWindowState.position = {
 					...nextWindowState.position,
 					y: resizeData.y,
@@ -267,6 +269,20 @@ export const createDesktopSlice = <
 	programDefinitions: T,
 	options: DesktopSliceOptions = {},
 ) => {
+	const builtInSchemes: DesktopState['schemes'] = {
+		'standard-scheme': {
+			key: 'standard-scheme',
+			displayName: 'Standard Scheme',
+			builtIn: true,
+			data: w2kStandardColorScheme,
+		},
+		'classic-scheme': {
+			key: 'classic-scheme',
+			displayName: 'Classic Scheme',
+			builtIn: true,
+			data: w2kClassicColorScheme,
+		},
+	};
 	const preInstalledPrograms = Object.fromEntries(
 		Object.entries(programDefinitions).map(([key, logic]) => [key, logic.installEntry]),
 	);
@@ -295,20 +311,7 @@ export const createDesktopSlice = <
 				kind: 'standard-scheme',
 				data: w2kStandardColorScheme,
 			},
-			schemes: {
-				'standard-scheme': {
-					key: 'standard-scheme',
-					displayName: 'Standard Scheme',
-					builtIn: true,
-					data: w2kStandardColorScheme,
-				},
-				'classic-scheme': {
-					key: 'classic-scheme',
-					displayName: 'Classic Scheme',
-					builtIn: true,
-					data: w2kClassicColorScheme,
-				},
-			},
+			schemes: { ...builtInSchemes },
 			debug: options.debug ?? false,
 		} as DesktopState,
 		{
@@ -635,17 +638,15 @@ export const createDesktopSlice = <
 
 			const active$ = windowSlice.slice('active', {
 				reducers: [
-					minimized$.setAction.reduce((_activeState, minimizationState) => {
-						if (typeof minimizationState === 'boolean') {
-							return !minimizationState; // Only change the active state once not mid animation
-						} else if (
+					minimized$.setAction.reduce((activeState, minimizationState) => {
+						if (
+							minimizationState === true ||
 							minimizationState === 'start-minimizing' ||
 							minimizationState === 'minimizing'
 						) {
 							return false;
-						} else {
-							return true;
 						}
+						return activeState;
 					}),
 				],
 			});
@@ -680,40 +681,16 @@ export const createDesktopSlice = <
 		reducers: [],
 	});
 
-	const createTimedAction = <T>(options: {
-		states: T[];
-		time: number;
-		createStartActionPacket: (state: T) => ActionPacket;
-		createFinishActionPacket: (state: T) => ActionPacket;
-		isFinishStillRelevant: (state: T) => boolean;
-	}): Observable<ActionPacket>[] => {
-		return [
-			...options.states.map((state) => of(options.createStartActionPacket(state))),
-			// Fallback only: the animated title bar finishes the transition on
-			// its own animationend event; the timer completes it when that
-			// event never fires (throttled tabs, disabled animations). The
-			// relevance check drops stale timers so they cannot clobber a
-			// newer transition of the same window.
-			...options.states.map((state) =>
-				timer(options.time).pipe(
-					filter(() => options.isFinishStillRelevant(state)),
-					map(() => options.createFinishActionPacket(state)),
-				),
-			),
-		];
-	};
+	const transitionScheduler = createWindowTransitionScheduler();
 
 	windows$.createEffect(
 		windows$.pipe(
 			mergeMap((windowRecord) => {
 				const windowStates = Object.values(windowRecord);
-
-				// Well past the css animation's delay + duration: under normal
-				// conditions animationend finishes the transition long before
-				// this fallback fires
 				const animationTime = 500;
 
-				const minimizationActions = createTimedAction<WindowState>({
+				const minimizationActions = transitionScheduler.schedule<WindowState>({
+					axis: 'minimized',
 					states: windowStates.filter(
 						(windowState) => windowState.minimized === 'start-minimizing',
 					),
@@ -730,7 +707,8 @@ export const createDesktopSlice = <
 						windows$.value[state.processId]?.minimized === 'minimizing',
 				});
 
-				const unminimizationActions = createTimedAction<WindowState>({
+				const unminimizationActions = transitionScheduler.schedule<WindowState>({
+					axis: 'minimized',
 					states: windowStates.filter(
 						(windowState) => windowState.minimized === 'start-unminimizing',
 					),
@@ -747,7 +725,8 @@ export const createDesktopSlice = <
 						windows$.value[state.processId]?.minimized === 'unminimizing',
 				});
 
-				const maximiziationActions = createTimedAction<WindowState>({
+				const maximizationActions = transitionScheduler.schedule<WindowState>({
+					axis: 'maximized',
 					states: windowStates.filter(
 						(windowState) => windowState.maximized === 'start-maximizing',
 					),
@@ -764,7 +743,8 @@ export const createDesktopSlice = <
 						windows$.value[state.processId]?.maximized === 'maximizing',
 				});
 
-				const unmaximiziationActions = createTimedAction<WindowState>({
+				const unmaximizationActions = transitionScheduler.schedule<WindowState>({
+					axis: 'maximized',
 					states: windowStates.filter(
 						(windowState) => windowState.maximized === 'start-restoring',
 					),
@@ -784,8 +764,8 @@ export const createDesktopSlice = <
 				return merge([
 					...minimizationActions,
 					...unminimizationActions,
-					...maximiziationActions,
-					...unmaximiziationActions,
+					...maximizationActions,
+					...unmaximizationActions,
 				]);
 			}),
 			mergeMap((actions) => actions),
@@ -793,19 +773,38 @@ export const createDesktopSlice = <
 	);
 
 	/**
-	 * The program registry is code, not user data, but it is part of the
-	 * persisted desktop state. Re-apply it once the persisted state has been
-	 * restored, otherwise a save from before a program gained an icon, a title
-	 * or different window defaults pins the desktop to the old definitions.
+	 * Re-applies shipped program definitions and built-in schemes after
+	 * hydration while preserving any user-defined custom schemes.
 	 */
 	const reinstallPrograms = (): void => {
-		programs$.update(preInstalledPrograms);
+		programs$.set(preInstalledPrograms);
+		const customSchemes = Object.fromEntries(
+			Object.entries(schemes$.value).filter(([, scheme]) => !scheme.builtIn),
+		);
+		schemes$.set({
+			...customSchemes,
+			...builtInSchemes,
+		});
+		const activeKind = activeSchemeKind$.value;
+		if (activeKind === 'standard-scheme' || activeKind === 'classic-scheme') {
+			const builtIn = builtInSchemes[activeKind];
+			if (builtIn) {
+				activeSchemeData$.set(builtIn.data);
+			}
+		}
+		const settledWindows = settleWindowTransitions(windows$.value);
+		if (settledWindows !== windows$.value) {
+			windows$.set(settledWindows);
+		}
 	};
 
 	desktop$.createEffect(
 		documentPointerDown$.pipe(
 			filter((event) => {
-				const elementsUnderPointer = document.elementsFromPoint(event.pageX, event.pageY);
+				const elementsUnderPointer = document.elementsFromPoint(
+					event.clientX,
+					event.clientY,
+				);
 				return !elementsUnderPointer.some(
 					(element) =>
 						element.classList.contains('window') ||

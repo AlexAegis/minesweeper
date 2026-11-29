@@ -20,7 +20,7 @@
 	// svelte-ignore state_referenced_locally
 	const startIcon$ = desktopSlice.activeSchemeKind$.pipe(
 		map((kind) =>
-			kind === 'classic-scheme' ? w2kStandardStartMenuIcon : w2kClassicStartMenuIcon,
+			kind === 'classic-scheme' ? w2kClassicStartMenuIcon : w2kStandardStartMenuIcon,
 		),
 	);
 </script>

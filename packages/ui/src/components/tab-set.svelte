@@ -36,7 +36,6 @@
 	.tablist {
 		margin: 0;
 		display: flex;
-		justify-items: space-evenly;
 		z-index: 5;
 		margin-bottom: -1.12px;
 		margin-left: 1px;
@@ -45,7 +44,6 @@
 		button {
 			padding-left: 4px;
 			padding-right: 4px;
-			margin-bottom: none !important;
 			box-shadow: none;
 
 			&.active {

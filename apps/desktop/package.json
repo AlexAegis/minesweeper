@@ -1,6 +1,6 @@
 {
 	"name": "@w2k/desktop-app",
-	"description": "a windows 95 style desktop environment for the browser",
+	"description": "A Windows 2000 style desktop environment for the browser",
 	"version": "4.1.0",
 	"archetype": {
 		"platform": "web",

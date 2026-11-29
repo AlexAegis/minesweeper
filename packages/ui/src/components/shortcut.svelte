@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { ButtonLook, ContextMenu } from '../components';
-	import { readGlobal, type GrippyContainer, type Handler, type Vec2 } from '../helpers';
+	import {
+		getPointerLocalPosition,
+		type GrippyContainer,
+		type Handler,
+		type Vec2,
+	} from '../helpers';
 	import type { ProgramId, ShortcutId, ShortcutState } from '../store';
 	import Button from './button.svelte';
 	import Image from './image.svelte';
@@ -144,9 +149,7 @@
 	oncontextmenu={(event) => {
 		event.preventDefault();
 		event.stopPropagation();
-		contextMenuPosition = contextMenuPosition
-			? undefined
-			: { x: event.pageX / readGlobal('w2kZoom'), y: event.pageY / readGlobal('w2kZoom') };
+		contextMenuPosition = contextMenuPosition ? undefined : getPointerLocalPosition(event);
 	}}
 	aria-label="shortcut"
 	role="button"

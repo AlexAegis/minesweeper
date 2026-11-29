@@ -46,16 +46,12 @@ export const w2kStandardColorScheme: DesktopColorScheme = {
 	},
 };
 
-/**
- * TODO: Adjust,
- * put it in a record with other schemes
- */
 export const w2kClassicColorScheme: DesktopColorScheme = {
-	desktop: { color1: { r: 58, g: 110, b: 165 } },
-	objects3D: { color1: { r: 212, g: 208, b: 200 } },
+	desktop: { color1: { r: 0, g: 128, b: 128 } },
+	objects3D: { color1: { r: 192, g: 192, b: 192 } },
 	activeTitleBar: {
-		color1: { r: 10, g: 36, b: 106 },
-		color2: { r: 166, g: 202, b: 240 },
+		color1: { r: 0, g: 0, b: 128 },
+		color2: { r: 16, g: 132, b: 208 },
 	},
 };
 

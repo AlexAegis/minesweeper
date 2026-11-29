@@ -36,8 +36,6 @@
 		"lint:style:html_": "stylelint --cache true --cache-strategy content --cache-location .cache/stylelintcache-html --allow-empty-input '**/*.{html,svelte,vue,astro,xml,php}'",
 		"lint:style:scss": "turbo run lint:style:scss_ --concurrency 16 --filter @w2k/core",
 		"lint:style:scss_": "stylelint --cache true --cache-strategy content --cache-location .cache/stylelintcache-scss --allow-empty-input '**/*.scss'",
-		"lint:svelte": "turbo run lint:svelte_ --concurrency 16 --cache-dir .cache/turbo --filter @w2k/core",
-		"lint:svelte_": "svelte-check --tsconfig ./tsconfig.json",
 		"lint:tsc": "turbo run lint:tsc_ --concurrency 16 --filter @w2k/core",
 		"lint:tsc_": "tsc --noEmit",
 		"test": "turbo run test_ --concurrency 16 --filter @w2k/core",

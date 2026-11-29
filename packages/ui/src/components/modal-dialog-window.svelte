@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { defer, type CoordinateLike } from '@w2k/common';
-	import { onDestroy, type Snippet } from 'svelte';
-	import { getSpawnRectangle } from '../helpers';
+	import type { CoordinateLike } from '@w2k/common';
+	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { getGrippyContext, getSpawnRectangle } from '../helpers';
+	import type { GrippyContainer } from '../helpers/grippy/grippy';
 	import { nudgeAreaIntoArea } from '../helpers/nudge-area-into-area.function';
 	import { centerRectangleIntoRectangle } from '../store';
 	import Modal from './modal.svelte';
@@ -11,33 +12,41 @@
 	interface Props {
 		windowState: Partial<BaseWindowState>;
 		isOpen?: boolean;
+		grippy?: GrippyContainer | undefined;
 		children?: Snippet;
 	}
 
-	let { windowState = $bindable(), isOpen = $bindable(false), children }: Props = $props();
+	let {
+		windowState = $bindable(),
+		isOpen = $bindable(false),
+		grippy = undefined,
+		children,
+	}: Props = $props();
+
+	const inheritedGrippy = getGrippyContext();
+	let resolvedGrippy = $derived(grippy ?? inheritedGrippy);
 
 	let modalWindowElement: HTMLElement | undefined = $state();
 	let windowInstance: Window | undefined = $state();
+	let destroyed = false;
+	let transitionToken = 0;
 
-	/**
-	 * Where the dialog ended up, and whether it can be shown yet. This has to
-	 * be local reactive state: `windowState` is usually a plain object literal
-	 * passed in by the caller, and mutating it from the deferred measurement
-	 * would never reach the rendered window.
-	 */
 	let placement: { invisible: boolean; position: CoordinateLike | undefined } = $state({
 		invisible: false,
 		position: undefined,
 	});
 
 	export function open(centeringElement?: HTMLElement | undefined | null) {
+		const token = ++transitionToken;
 		placement.invisible = true;
 		isOpen = true;
 
 		const centerElement = centeringElement ?? document.body;
 
-		// Let the modal window mount, its own size is only measurable afterwards
-		defer(() => {
+		void tick().then(() => {
+			if (destroyed || token !== transitionToken || !isOpen) {
+				return;
+			}
 			if (modalWindowElement) {
 				const dialogArea = getSpawnRectangle(modalWindowElement);
 
@@ -57,25 +66,21 @@
 			}
 
 			placement.invisible = false;
-		})();
+		});
 	}
 
 	export function close(_event?: CustomEvent<undefined>) {
-		// Let stuff clear itself
-		defer(() => {
-			isOpen = false;
-		})();
-	}
-
-	export function backdropClick(event: MouseEvent) {
-		if ((event.target as Element).className.includes('modal')) {
-			windowInstance?.errorNotification.next();
-		}
+		transitionToken += 1;
+		isOpen = false;
+		placement.invisible = false;
 	}
 
 	onDestroy(() => {
+		destroyed = true;
+		transitionToken += 1;
 		windowInstance?.errorNotification.complete();
 	});
+
 	let effectiveWindowState = $derived({
 		...initialWindowState,
 		...windowState,
@@ -94,6 +99,7 @@
 	<Window
 		bind:this={windowInstance}
 		bind:windowElement={modalWindowElement}
+		grippy={resolvedGrippy}
 		windowState={effectiveWindowState}
 		transient={true}
 		canDeactivate={false}

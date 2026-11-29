@@ -3,7 +3,12 @@
 	import { packageMetadata } from '@w2k/core';
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { desktopColorSchemeToCssVariables, joinStyleMap } from '..';
-	import { readGlobal, writeGlobal, type Handler } from '../helpers';
+	import {
+		getPointerLocalPosition,
+		setGrippyContext,
+		writeGlobal,
+		type Handler,
+	} from '../helpers';
 	import { GrippyContainer } from '../helpers/grippy/grippy';
 	import type { DesktopSlice, ProgramId } from '../store';
 	import AreaSelection from './area-selection.svelte';
@@ -37,6 +42,7 @@
 	const grippy = new GrippyContainer({
 		zoom,
 	});
+	setGrippyContext(grippy);
 
 	let selectionDraggable: Handler | undefined;
 
@@ -48,7 +54,6 @@
 			target: workspaceElement,
 			listeners: {
 				moveBegin: (e) => {
-					// This is separated to avoid starting anything related to area selection for simple clicks
 					selectAreaStart = {
 						...e.cursor.client,
 						height: 0,
@@ -66,40 +71,29 @@
 						return;
 					}
 
-					const workspaceRect = workspaceElement.getBoundingClientRect();
+					const workspaceRect = grippy.getContainerRect();
 
-					const cursorX = e.cursor.client.x;
-					const cursorY = e.cursor.client.y;
-
-					const areaMinX = Math.min(e.cursor.origin.x, cursorX);
-					const areaMinY = Math.min(e.cursor.origin.y, cursorY);
-					const areaMaxX = Math.max(e.cursor.origin.x, cursorX);
-					const areaMaxY = Math.max(e.cursor.origin.y, cursorY);
-
-					const areaDesiredWidth = areaMaxX - areaMinX;
-					const areaDesiredHeight = areaMaxY - areaMinY;
-
-					selectArea.x = Math.max(areaMinX, 0);
-					selectArea.y = Math.max(areaMinY, 0);
-
-					const maxWidthBoundary =
-						cursorX > e.cursor.origin.x
-							? workspaceRect.x + workspaceRect.width
-							: workspaceRect.x;
-					const maxHeightBoundary =
-						cursorY > e.cursor.origin.y
-							? workspaceRect.y + workspaceRect.height
-							: workspaceRect.y;
-
-					const maxWidth = Math.abs(
-						e.cursor.origin.x - maxWidthBoundary + workspaceRect.x,
+					const clampedCursorX = Math.min(
+						Math.max(e.cursor.client.x, 0),
+						workspaceRect.width,
 					);
-					const maxHeight = Math.abs(
-						e.cursor.origin.y - maxHeightBoundary + workspaceRect.y,
+					const clampedCursorY = Math.min(
+						Math.max(e.cursor.client.y, 0),
+						workspaceRect.height,
+					);
+					const clampedOriginX = Math.min(
+						Math.max(e.cursor.origin.x, 0),
+						workspaceRect.width,
+					);
+					const clampedOriginY = Math.min(
+						Math.max(e.cursor.origin.y, 0),
+						workspaceRect.height,
 					);
 
-					selectArea.width = Math.min(areaDesiredWidth, maxWidth);
-					selectArea.height = Math.min(areaDesiredHeight, maxHeight);
+					selectArea.x = Math.min(clampedOriginX, clampedCursorX);
+					selectArea.y = Math.min(clampedOriginY, clampedCursorY);
+					selectArea.width = Math.abs(clampedCursorX - clampedOriginX);
+					selectArea.height = Math.abs(clampedCursorY - clampedOriginY);
 				},
 				moveEnd: (_e) => {
 					selectAreaStart = undefined;
@@ -117,6 +111,7 @@
 	let activeSchemeKind$ = $derived(desktopSlice.activeSchemeKind$);
 	$effect(() => {
 		writeGlobal('w2kZoom', zoom);
+		grippy.options.zoom = zoom;
 	});
 </script>
 
@@ -140,12 +135,7 @@
 		aria-roledescription="desktop workspace containing the icons"
 		oncontextmenu={(event) => {
 			event.preventDefault();
-			contextMenuPosition = contextMenuPosition
-				? undefined
-				: {
-						x: event.pageX / readGlobal('w2kZoom'),
-						y: event.pageY / readGlobal('w2kZoom'),
-					};
+			contextMenuPosition = contextMenuPosition ? undefined : getPointerLocalPosition(event);
 		}}
 	>
 		<DesktopShortcuts {desktopSlice} {selectArea} {grippy} />
@@ -162,7 +152,7 @@
 	<ContextMenu bind:position={contextMenuPosition}>
 		<Button
 			look={ButtonLook.CONTEXT_MENU_ITEM}
-			onclick={() => window.open(packageMetadata.homepage, '_blank')}
+			onclick={() => window.open(packageMetadata.homepage, '_blank', 'noopener,noreferrer')}
 		>
 			Github
 		</Button>
@@ -179,4 +169,15 @@
 	<Taskbar {desktopSlice}>
 		<TaskbarPrograms {desktopSlice} />
 	</Taskbar>
+
+	<div id="animation-plane" class="animation-plane"></div>
 </div>
+
+<style lang="scss">
+	.animation-plane {
+		position: fixed;
+		inset: 0;
+		z-index: 500000;
+		pointer-events: none;
+	}
+</style>
