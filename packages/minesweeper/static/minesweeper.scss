@@ -52,11 +52,9 @@
 		padding: 0;
 		image-rendering: pixelated;
 		background-repeat: no-repeat !important;
-		background-position: 2px 2px;
+		background-position: 3px 3px;
 		user-select: none;
 		background-size: auto;
-		background-position-x: 3px;
-		background-position-y: 3px;
 
 		--debug-veil-size: calc(100% - 3.85px);
 		--debug-veil-position-left: 2px;

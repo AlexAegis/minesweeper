@@ -93,20 +93,21 @@
 			cancelLongpress();
 			if (e.button === 0 || e.button === 1) {
 				fire();
-				if (selfPress) {
-					pressed = true;
-				}
 			} else if (e.button === 2) {
 				alternativeFire();
-				if (selfPress) {
-					pressed = true;
-				}
 			}
+		}
+		firing = false;
+		if (selfPress) {
+			pressed = false;
 		}
 		onpointerup?.(e);
 	}
 
 	function longpress(): void {
+		if (isNotNullish(longpressTimeout)) {
+			window.clearTimeout(longpressTimeout);
+		}
 		longpressTimeout = window.setTimeout(() => {
 			if (!longpressHappened && !cancelHappened) {
 				longpressHappened = true;
@@ -171,6 +172,7 @@
 	}
 
 	onDestroy(() => {
+		cancelLongpress();
 		if (mouseUpListener) {
 			mouseUpListener.unsubscribe();
 		}

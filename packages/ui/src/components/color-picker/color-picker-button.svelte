@@ -8,6 +8,7 @@
 	import ColorQuickPalette from './color-quick-palette.svelte';
 
 	interface Props {
+		id?: string | undefined;
 		disabled?: boolean;
 		color?: ColorRgb | undefined;
 		/**
@@ -20,6 +21,7 @@
 	}
 
 	let {
+		id = undefined,
 		disabled = false,
 		color = $bindable(undefined),
 		open = $bindable(false),
@@ -33,21 +35,16 @@
 </script>
 
 <Button
+	{id}
 	bind:button
 	class="custom type-high color-picker {className}"
 	{disabled}
 	onclick={() => {
 		open = !open;
 	}}
-	style="
-
---selected-color: {colorRgb}; {style}"
+	{style}
 >
-	<!--
-		For some reason this doesn't work here
-		style:--selected-color="{colorRgb}"
--->
-	<div class="color-preview" class:enabled={!disabled}></div>
+	<div class="color-preview" class:enabled={!disabled} style:--selected-color={colorRgb}></div>
 	<div class="vertical-separator"></div>
 	<Image src={w2kDropdownArrowSmall} {disabled}></Image>
 </Button>

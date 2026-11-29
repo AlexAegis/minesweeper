@@ -1,5 +1,5 @@
 import type { CoordinateLike } from '@w2k/common';
-import { readGlobal } from './w2k-globals.js';
+import { getZoom } from './w2k-globals.js';
 
 /**
  * Measures an element to be used as a spawn anchor, like a context menu
@@ -14,7 +14,7 @@ export const getSpawnRectangle = (
 	element: HTMLElement,
 ): CoordinateLike & { height: number; width: number } => {
 	const rectangle = element.getBoundingClientRect();
-	const zoom = readGlobal('w2kZoom') || 1;
+	const zoom = getZoom();
 	return {
 		x: rectangle.x / zoom,
 		y: rectangle.y / zoom,

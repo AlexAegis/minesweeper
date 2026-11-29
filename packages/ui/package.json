@@ -1,6 +1,6 @@
 {
 	"name": "@w2k/ui",
-	"description": "A reimplementation of Minesweeper using Svelte and TinySlice",
+	"description": "Windows 2000 style desktop UI components and store built with Svelte and TinySlice",
 	"version": "4.1.0",
 	"archetype": {
 		"platform": "web",

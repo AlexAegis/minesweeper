@@ -1,11 +1,16 @@
-import { readGlobal } from '../helpers/w2k-globals';
-import { formatPid } from '../store/desktop.store';
-import type { BaseWindowState } from './window-state.interface';
+import { getZoom } from '../helpers/w2k-globals.js';
+import { formatPid, getWorkspaceRectangle } from '../store/desktop.store.js';
+import type { BaseWindowState } from './window-state.interface.js';
 
 export interface TaskBarAnimationFrame {
 	x: number;
 	y: number;
 	width: number;
+}
+
+export interface MaximizeAnimationResult {
+	style: string;
+	capturedWindowedFrame?: TaskBarAnimationFrame | undefined;
 }
 
 export const formatAnimationVariables = (
@@ -33,10 +38,7 @@ export const getMinimizeAnimation = (
 		return undefined;
 	}
 
-	// Rects are in screen pixels, but the animated title bar is positioned
-	// inside the zoomed desktop where its fixed-position left/top are in
-	// local pixels relative to the viewport.
-	const zoom = readGlobal('w2kZoom') || 1;
+	const zoom = getZoom();
 	const titleBarRect = titleBarElement.getBoundingClientRect();
 	const buttonRect = buttonElement.getBoundingClientRect();
 	const buttonOffset: TaskBarAnimationFrame = {
@@ -54,4 +56,59 @@ export const getMinimizeAnimation = (
 	const toOffset = stage === 'minimizing' ? buttonOffset : windowOffset;
 
 	return formatAnimationVariables(fromOffset, toOffset);
+};
+
+export const computeMaximizeAnimation = (
+	windowElement: HTMLElement | undefined,
+	windowState: BaseWindowState,
+	stage: 'maximizing' | 'restoring',
+	lastWindowedTitleBarFrame: TaskBarAnimationFrame | undefined,
+): MaximizeAnimationResult | undefined => {
+	const workspaceRect = getWorkspaceRectangle();
+	const titleBarElement = windowElement?.querySelector('.title-bar');
+
+	if (!workspaceRect || !windowElement || !titleBarElement) {
+		return undefined;
+	}
+
+	const zoom = getZoom();
+	const windowRect = windowElement.getBoundingClientRect();
+	const titleBarRect = titleBarElement.getBoundingClientRect();
+
+	const insetX = (titleBarRect.x - windowRect.x) / zoom;
+	const insetY = (titleBarRect.y - windowRect.y) / zoom;
+
+	const capturedWindowedFrame: TaskBarAnimationFrame | undefined =
+		stage === 'maximizing'
+			? {
+					x: titleBarRect.x / zoom,
+					y: titleBarRect.y / zoom,
+					width: titleBarRect.width / zoom,
+				}
+			: undefined;
+
+	const fallbackWidth = Math.max(
+		0,
+		Math.max(windowState.width, windowState.minWidth) - 2 * insetX,
+	);
+	const windowedOffset: TaskBarAnimationFrame = capturedWindowedFrame ??
+		lastWindowedTitleBarFrame ?? {
+			x: workspaceRect.x + windowState.position.x + insetX,
+			y: workspaceRect.y + windowState.position.y + insetY,
+			width: fallbackWidth,
+		};
+
+	const maximizedOffset: TaskBarAnimationFrame = {
+		x: workspaceRect.x + insetX,
+		y: workspaceRect.y + insetY,
+		width: Math.max(0, workspaceRect.width - 2 * insetX),
+	};
+
+	const fromOffset = stage === 'restoring' ? maximizedOffset : windowedOffset;
+	const toOffset = stage === 'maximizing' ? maximizedOffset : windowedOffset;
+
+	return {
+		style: formatAnimationVariables(fromOffset, toOffset),
+		capturedWindowedFrame,
+	};
 };

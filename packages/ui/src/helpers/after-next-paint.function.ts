@@ -1,13 +1,22 @@
 /**
- * Runs the callback after the next frame has been painted.
- *
- * There is no direct dom api for this: a requestAnimationFrame callback runs
- * at the start of the next frame, before that frame is painted, so a second
- * one is needed to get past the paint. Used to keep an element alive until its
- * final animation pose has actually reached the screen.
+ * Runs the callback after the next frame has been painted and returns a cancel
+ * function that prevents pending callbacks from running.
  */
-export const afterNextPaint = (callback: () => void): void => {
-	requestAnimationFrame(() => {
-		requestAnimationFrame(callback);
+export const afterNextPaint = (callback: () => void): (() => void) => {
+	let cancelled = false;
+	let frameId = requestAnimationFrame(() => {
+		if (cancelled) {
+			return;
+		}
+		frameId = requestAnimationFrame(() => {
+			if (!cancelled) {
+				callback();
+			}
+		});
 	});
+
+	return () => {
+		cancelled = true;
+		cancelAnimationFrame(frameId);
+	};
 };

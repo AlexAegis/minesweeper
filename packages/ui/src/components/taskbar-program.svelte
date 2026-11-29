@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { CoordinateLike } from '@w2k/common';
+	import { onDestroy, untrack } from 'svelte';
 	import { afterNextPaint } from '../helpers/after-next-paint.function';
-	import { readGlobal } from '../helpers/w2k-globals';
+	import { portal } from '../helpers/portal.action';
+	import { getPointerLocalPosition } from '../helpers/w2k-globals';
 	import { formatPid, type DesktopSlice, type DicedWindow } from '../store/desktop.store';
 	import { ButtonLook } from './button-look.enum';
 	import Button from './button.svelte';
@@ -21,6 +23,36 @@
 	let contextMenuPosition: CoordinateLike | undefined = $state(undefined);
 
 	let forceAppearActive = $derived(!!contextMenuPosition);
+
+	let minimizeAnimationStyle: string | undefined = $state(undefined);
+	let activeMinimizeStage: 'minimizing' | 'unminimizing' | undefined = undefined;
+	let cancelMinimizePaint: (() => void) | undefined;
+	let destroyed = false;
+
+	$effect(() => {
+		const stage = next.minimized;
+		if (stage === 'minimizing' || stage === 'unminimizing') {
+			if (activeMinimizeStage !== stage) {
+				cancelMinimizePaint?.();
+				cancelMinimizePaint = undefined;
+				activeMinimizeStage = stage;
+				minimizeAnimationStyle = getMinimizeAnimation(
+					untrack(() => next),
+					stage,
+				);
+			}
+		} else if (activeMinimizeStage !== undefined) {
+			cancelMinimizePaint?.();
+			cancelMinimizePaint = undefined;
+			activeMinimizeStage = undefined;
+			minimizeAnimationStyle = undefined;
+		}
+	});
+
+	onDestroy(() => {
+		destroyed = true;
+		cancelMinimizePaint?.();
+	});
 </script>
 
 <Button
@@ -37,9 +69,7 @@
 		}
 	}}
 	oncontextmenu={(event) => {
-		contextMenuPosition = contextMenuPosition
-			? undefined
-			: { x: event.pageX / readGlobal('w2kZoom'), y: event.pageY / readGlobal('w2kZoom') };
+		contextMenuPosition = contextMenuPosition ? undefined : getPointerLocalPosition(event);
 	}}
 >
 	{next.title}
@@ -50,26 +80,37 @@
 </Button>
 
 {#if next.minimized === 'minimizing' || next.minimized === 'unminimizing'}
-	<TitleBar
-		windowState={{
-			...next,
-			showMaximize: false,
-			showMinimize: false,
-			showHelp: false,
-			showClose: false,
-		}}
-		class="animate"
-		style={getMinimizeAnimation(next, next.minimized)}
-		onanimationend={(event) => {
-			// The flight itself completes the transition; the store timer is
-			// only a fallback for when this event never fires. The fill-mode
-			// hold gets to paint the exact end pose before the bar unmounts.
-			if (event.animationName.includes('animate-titlebar')) {
-				const stage = next.minimized;
-				afterNextPaint(() => {
-					windowSlice.internals.minimized$.set(stage === 'minimizing');
-				});
-			}
-		}}
-	/>
+	{#key next.minimized}
+		<div class="animated-title-bar-portal" use:portal={['#animation-plane', '#desktop']}>
+			<TitleBar
+				windowState={{
+					...next,
+					showMaximize: false,
+					showMinimize: false,
+					showHelp: false,
+					showClose: false,
+				}}
+				class="animate"
+				style={minimizeAnimationStyle}
+				onanimationend={(event) => {
+					if (event.animationName.includes('animate-titlebar')) {
+						const stage = next.minimized;
+						if (stage === 'minimizing' || stage === 'unminimizing') {
+							const processId = next.processId;
+							cancelMinimizePaint?.();
+							cancelMinimizePaint = afterNextPaint(() => {
+								cancelMinimizePaint = undefined;
+								if (
+									!destroyed &&
+									desktopSlice.windows$.value[processId]?.minimized === stage
+								) {
+									windowSlice.internals.minimized$.set(stage === 'minimizing');
+								}
+							});
+						}
+					}
+				}}
+			/>
+		</div>
+	{/key}
 {/if}

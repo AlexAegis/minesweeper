@@ -38,7 +38,6 @@
 		display: grid;
 		width: fit-content;
 		height: fit-content;
-		padding: 0;
 		padding: 3px;
 		margin: 0;
 		box-shadow:

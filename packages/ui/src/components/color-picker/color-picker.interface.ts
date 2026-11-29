@@ -11,7 +11,7 @@ export interface ColorHsl {
 }
 
 export const toCssRgb = (color: ColorRgb | undefined): string =>
-	color ? `rgb(${color.r} ${color.g} ${color.b});` : 'transparent';
+	color ? `rgb(${color.r} ${color.g} ${color.b})` : 'transparent';
 
 export const COMMON_COLORS = {
 	white: { r: 255, g: 255, b: 255 } as ColorRgb,

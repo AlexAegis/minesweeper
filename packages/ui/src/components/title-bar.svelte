@@ -56,12 +56,19 @@
 
 	let lastTap = 0;
 
-	function dbltap() {
+	function dbltap(event: PointerEvent) {
+		if (event.pointerType !== 'touch') {
+			return;
+		}
 		const tap = Date.now();
 		if (tap - lastTap < 250) {
 			maximize();
 		}
 		lastTap = tap;
+	}
+
+	function stopPointerDown(event: PointerEvent) {
+		event.stopPropagation();
 	}
 
 	function withModifiers(handler: () => void): (event: Event) => void {
@@ -103,6 +110,7 @@
 			<button
 				aria-label="Minimize"
 				disabled={!windowState.minimizeEnabled}
+				onpointerdowncapture={stopPointerDown}
 				onclick={withModifiers(minimize)}
 			></button>
 		{/if}
@@ -110,6 +118,7 @@
 		{#if windowState.showMaximize}
 			<button
 				aria-label={windowState.maximized ? 'Restore' : 'Maximize'}
+				onpointerdowncapture={stopPointerDown}
 				onclick={withModifiers(maximize)}
 				disabled={!windowState.maximizeEnabled || !windowState.resizable}
 			></button>
@@ -118,6 +127,7 @@
 		{#if windowState.showHelp}
 			<button
 				aria-label="Help"
+				onpointerdowncapture={stopPointerDown}
 				onclick={withModifiers(help)}
 				disabled={!windowState.helpEnabled}
 			></button>
@@ -126,6 +136,7 @@
 		{#if windowState.showClose}
 			<button
 				aria-label="Close"
+				onpointerdowncapture={stopPointerDown}
 				onclick={withModifiers(close)}
 				disabled={!windowState.closeEnabled}
 			></button>

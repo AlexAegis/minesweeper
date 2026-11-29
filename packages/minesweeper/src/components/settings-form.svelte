@@ -18,41 +18,65 @@
 		onCancel = undefined,
 	}: Props = $props();
 
-	const calculateMaxMines = (preset: Pick<GamePreset, 'height' | 'width'>): number => {
-		return preset.width * preset.height - 1;
+	// svelte-ignore state_referenced_locally
+	let draft: GamePreset = $state({ ...preset });
+
+	$effect(() => {
+		draft = { ...preset };
+	});
+
+	const calculateMaxMines = (target: Pick<GamePreset, 'height' | 'width'>): number => {
+		const width = Number.isFinite(target.width) ? target.width : 1;
+		const height = Number.isFinite(target.height) ? target.height : 1;
+		return Math.max(1, width * height - 1);
 	};
 
-	function enforceValidPreset(preset: GamePreset) {
-		if (preset.height > 50) {
-			preset.height = 50;
+	function enforceValidPreset(target: GamePreset, fillMissing = false) {
+		if (Number.isFinite(target.height)) {
+			const clampedHeight = Math.min(50, Math.max(1, Math.trunc(target.height)));
+			if (target.height !== clampedHeight) {
+				target.height = clampedHeight;
+			}
+		} else if (fillMissing) {
+			target.height = 1;
 		}
 
-		if (preset.height < 1) {
-			preset.height = 1;
+		if (Number.isFinite(target.width)) {
+			const clampedWidth = Math.min(50, Math.max(1, Math.trunc(target.width)));
+			if (target.width !== clampedWidth) {
+				target.width = clampedWidth;
+			}
+		} else if (fillMissing) {
+			target.width = 2;
 		}
 
-		if (preset.width > 50) {
-			preset.width = 50;
+		if (
+			Number.isFinite(target.width) &&
+			Number.isFinite(target.height) &&
+			target.width * target.height < 2
+		) {
+			target.width = 2;
 		}
 
-		if (preset.width < 1) {
-			preset.width = 1;
-		}
-
-		const maxMines = calculateMaxMines(preset);
-		if (preset.mineCount > maxMines) {
-			preset.mineCount = maxMines;
-		}
-
-		if (preset.mineCount < 1) {
-			preset.mineCount = 1;
+		if (Number.isFinite(target.width) && Number.isFinite(target.height)) {
+			const maxMines = calculateMaxMines(target);
+			if (Number.isFinite(target.mineCount)) {
+				const clampedMines = Math.min(maxMines, Math.max(1, Math.trunc(target.mineCount)));
+				if (target.mineCount !== clampedMines) {
+					target.mineCount = clampedMines;
+				}
+			} else if (fillMissing) {
+				target.mineCount = 1;
+			}
 		}
 	}
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		enforceValidPreset(preset);
-		onSubmit?.(preset);
+		enforceValidPreset(draft, true);
+		const nextPreset = { ...draft };
+		preset = nextPreset;
+		onSubmit?.(nextPreset);
 	}
 
 	function cancel() {
@@ -60,7 +84,7 @@
 	}
 
 	$effect(() => {
-		enforceValidPreset(preset);
+		enforceValidPreset(draft);
 	});
 </script>
 
@@ -70,10 +94,11 @@
 			<div class="field-row">
 				<label for="height">Height:</label>
 				<input
+					id="height"
 					name="height"
 					type="number"
 					inputmode="numeric"
-					bind:value={preset.height}
+					bind:value={draft.height}
 					max="50"
 					min="1"
 				/>
@@ -82,10 +107,11 @@
 			<div class="field-row">
 				<label for="width">Width:</label>
 				<input
+					id="width"
 					name="width"
 					type="number"
 					inputmode="numeric"
-					bind:value={preset.width}
+					bind:value={draft.width}
 					max="50"
 					min="1"
 				/>
@@ -94,11 +120,12 @@
 			<div class="field-row">
 				<label for="mineCount">Mines:</label>
 				<input
+					id="mineCount"
 					name="mineCount"
 					type="number"
 					inputmode="numeric"
-					bind:value={preset.mineCount}
-					max={calculateMaxMines(preset)}
+					bind:value={draft.mineCount}
+					max={calculateMaxMines(draft)}
 					min="1"
 				/>
 			</div>
@@ -111,7 +138,7 @@
 
 	<div class="presets">
 		{#each Object.entries($presets$) as [key, data] (key)}
-			<Button onclick={() => (preset = data)}>Set to {key}</Button>
+			<Button onclick={() => (draft = { ...data })}>Set to {key}</Button>
 		{/each}
 	</div>
 </div>

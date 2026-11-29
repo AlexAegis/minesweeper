@@ -13,16 +13,15 @@
 		take,
 		tap,
 	} from 'rxjs';
-	import { onDestroy, onMount, type Snippet } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 
-	import { sleep } from '@alexaegis/common';
 	import { documentPointerDown$ } from '@w2k/core';
 	import { ContextMenu } from '../components';
-	import { afterNextPaint, readGlobal, type Handler } from '../helpers';
+	import { afterNextPaint, getPointerLocalPosition, portal, type Handler } from '../helpers';
 	import type { GrippyContainer } from '../helpers/grippy/grippy';
-	import { formatPid, getWorkspaceRectangle, resizeWindow } from '../store';
+	import { resizeWindow } from '../store';
 	import type { Rectangle } from './rectangle.interface';
-	import { formatAnimationVariables, type TaskBarAnimationFrame } from './taskbar-animation';
+	import { computeMaximizeAnimation, type TaskBarAnimationFrame } from './taskbar-animation';
 	import TitleBar from './title-bar.svelte';
 	import { initialWindowState, type BaseWindowState } from './window-state.interface';
 
@@ -156,16 +155,13 @@
 
 	// svelte-ignore state_referenced_locally
 	if (transient) {
-		// Transient means it's not managed by the store. So it has to deactivate itself.
-		// This is counteracted by the error flash that can activate it back after the
-		// flashing is over
 		sink.add(
 			documentPointerDown$
 				.pipe(
 					filter((event) => {
 						const elementsUnderPointer = document.elementsFromPoint(
-							event.pageX,
-							event.pageY,
+							event.clientX,
+							event.clientY,
 						);
 						return !windowElement || !elementsUnderPointer.includes(windowElement);
 					}),
@@ -202,12 +198,10 @@
 
 	let dragHandler: Handler | undefined = $state(undefined);
 	let resizeHandler: Handler | undefined = $state(undefined);
+	let destroyed = false;
 
-	onMount(async () => {
-		await sleep(0);
-
-		const windowPlane = document.querySelector<HTMLElement>('#window-plane');
-		if (windowElement && windowPlane && grippy) {
+	onMount(() => {
+		if (windowElement && grippy) {
 			const titleBar = windowElement.querySelectorAll('.title-bar').item(0);
 
 			dragHandler = grippy.draggable({
@@ -229,11 +223,14 @@
 				},
 				edgeInnerWidth: 3,
 			});
-			// Update size on render
-			if (windowState) {
+
+			if (windowState && windowElement.scrollWidth > 0 && windowElement.scrollHeight > 0) {
 				if (transient) {
-					windowState.width = windowElement.scrollWidth;
-					windowState.height = windowElement.scrollHeight;
+					transientState = {
+						...transientState,
+						width: transientState.width || windowElement.scrollWidth,
+						height: transientState.height || windowElement.scrollHeight,
+					};
 				} else {
 					onResize?.({
 						height: windowElement.scrollHeight,
@@ -244,95 +241,77 @@
 		}
 	});
 
+	let lastWindowedTitleBarFrame: TaskBarAnimationFrame | undefined;
+	let maximizeAnimationStyle: string | undefined = $state(undefined);
+	let activeMaximizeStage: 'maximizing' | 'restoring' | undefined = undefined;
+	let cancelMaximizePaint: (() => void) | undefined;
+
+	$effect(() => {
+		const stage = transientState.maximized;
+		if (stage === 'maximizing' || stage === 'restoring') {
+			if (activeMaximizeStage !== stage) {
+				cancelMaximizePaint?.();
+				cancelMaximizePaint = undefined;
+				activeMaximizeStage = stage;
+				const result = computeMaximizeAnimation(
+					windowElement,
+					untrack(() => transientState),
+					stage,
+					lastWindowedTitleBarFrame,
+				);
+				if (result?.capturedWindowedFrame) {
+					lastWindowedTitleBarFrame = result.capturedWindowedFrame;
+				}
+				maximizeAnimationStyle = result?.style;
+			}
+		} else if (activeMaximizeStage !== undefined) {
+			cancelMaximizePaint?.();
+			cancelMaximizePaint = undefined;
+			activeMaximizeStage = undefined;
+			maximizeAnimationStyle = undefined;
+		}
+	});
+
 	onDestroy(() => {
+		destroyed = true;
+		cancelMaximizePaint?.();
 		sink.unsubscribe();
 		dragHandler?.unsubscribe();
 		resizeHandler?.unsubscribe();
 	});
-
-	// The windowed-mode title bar frame captured when maximizing starts. While
-	// restoring, the css still shows the window at full size, so this is the
-	// only exact source for where the restore animation has to land. The window
-	// cannot move or resize while maximized, so the cached frame stays valid.
-	let lastWindowedTitleBarFrame: TaskBarAnimationFrame | undefined;
-
-	const getMaximizeAnimation = (
-		windowState: BaseWindowState,
-		stage: 'maximizing' | 'restoring',
-	): string | undefined => {
-		const windowId = formatPid(windowState.processId, 'window');
-
-		const workspaceRect = getWorkspaceRectangle();
-		const windowElement = document.querySelector(`#${windowId}`);
-		const titleBarElement = windowElement?.querySelector('.title-bar');
-
-		if (!workspaceRect || !windowElement || !titleBarElement) {
-			return undefined;
-		}
-
-		// Rects are in screen pixels, but the animated title bar's fixed
-		// left/top are in local pixels inside the zoomed desktop.
-		const zoom = readGlobal('w2kZoom') || 1;
-		const windowRect = windowElement.getBoundingClientRect();
-		const titleBarRect = titleBarElement.getBoundingClientRect();
-
-		// The window chrome between the window edge and its title bar
-		const insetX = (titleBarRect.x - windowRect.x) / zoom;
-		const insetY = (titleBarRect.y - windowRect.y) / zoom;
-
-		if (stage === 'maximizing') {
-			lastWindowedTitleBarFrame = {
-				x: titleBarRect.x / zoom,
-				y: titleBarRect.y / zoom,
-				width: titleBarRect.width / zoom,
-			};
-		}
-
-		const windowedOffset: TaskBarAnimationFrame = lastWindowedTitleBarFrame ?? {
-			x: workspaceRect.x / zoom + windowState.position.x + insetX,
-			y: workspaceRect.y / zoom + windowState.position.y + insetY,
-			width: windowState.width - 2 * insetX,
-		};
-
-		const maximizedOffset: TaskBarAnimationFrame = {
-			x: workspaceRect.x / zoom + insetX,
-			y: workspaceRect.y / zoom + insetY,
-			width: workspaceRect.width / zoom - 2 * insetX,
-		};
-
-		const fromOffset = stage === 'restoring' ? maximizedOffset : windowedOffset;
-		const toOffset = stage === 'maximizing' ? maximizedOffset : windowedOffset;
-
-		return formatAnimationVariables(fromOffset, toOffset);
-	};
 </script>
 
 {#if transientState.maximized === 'maximizing' || transientState.maximized === 'restoring'}
-	<TitleBar
-		class="animate"
-		windowState={{
-			...transientState,
-			showMaximize: false,
-			showMinimize: false,
-			showHelp: false,
-			showClose: false,
-		}}
-		style={getMaximizeAnimation(transientState, transientState.maximized)}
-		onanimationend={(event) => {
-			// The flight itself completes the transition; the store timer is
-			// only a fallback for when this event never fires. The fill-mode
-			// hold gets to paint the exact end pose before the bar unmounts.
-			const stage = transientState.maximized;
-			if (
-				event.animationName.includes('animate-titlebar') &&
-				(stage === 'maximizing' || stage === 'restoring')
-			) {
-				afterNextPaint(() => {
-					onMaximizeAnimationEnd?.(stage);
-				});
-			}
-		}}
-	/>
+	{#key transientState.maximized}
+		<div class="animated-title-bar-portal" use:portal={['#animation-plane', '#desktop']}>
+			<TitleBar
+				class="animate"
+				windowState={{
+					...transientState,
+					showMaximize: false,
+					showMinimize: false,
+					showHelp: false,
+					showClose: false,
+				}}
+				style={maximizeAnimationStyle}
+				onanimationend={(event) => {
+					const stage = transientState.maximized;
+					if (
+						event.animationName.includes('animate-titlebar') &&
+						(stage === 'maximizing' || stage === 'restoring')
+					) {
+						cancelMaximizePaint?.();
+						cancelMaximizePaint = afterNextPaint(() => {
+							cancelMaximizePaint = undefined;
+							if (!destroyed && transientState.maximized === stage) {
+								onMaximizeAnimationEnd?.(stage);
+							}
+						});
+					}
+				}}
+			/>
+		</div>
+	{/key}
 {/if}
 
 <div
@@ -370,12 +349,7 @@
 		onMaximize={maximize}
 		onClose={close}
 		oncontextmenu={(event) => {
-			contextMenuPosition = contextMenuPosition
-				? undefined
-				: {
-						x: event.pageX / readGlobal('w2kZoom'),
-						y: event.pageY / readGlobal('w2kZoom'),
-					};
+			contextMenuPosition = contextMenuPosition ? undefined : getPointerLocalPosition(event);
 		}}
 	>
 		<ContextMenu bind:position={contextMenuPosition}>
@@ -410,7 +384,6 @@
 		&.minimizing,
 		&.unminimizing,
 		&.minimized {
-			//	display: none !important;
 			visibility: hidden !important;
 		}
 

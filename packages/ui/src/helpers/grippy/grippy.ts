@@ -53,7 +53,6 @@ export class GrippyContainer {
 	private handlersByHandleElement = new Map<Element, Handler[]>();
 	private activeHandlers: Handler[] = [];
 	private container!: Element;
-	private lastMoveTimestamp: number = performance.now();
 
 	private readonly documentListeners: Record<string, (event: never) => void> = {
 		pointerdown: (event: PointerEvent): void => {
@@ -63,7 +62,6 @@ export class GrippyContainer {
 			}
 		},
 		pointermove: (event: PointerEvent): void => {
-			const now = performance.now();
 			for (const activeHandler of this.activeHandlers) {
 				activeHandler.handle(event);
 			}
@@ -76,13 +74,6 @@ export class GrippyContainer {
 				}
 			}
 
-			if (now - this.lastMoveTimestamp >= 50) {
-				for (const handler of this.allHandlers) {
-					handler.everyMove?.(event);
-				}
-			}
-
-			this.lastMoveTimestamp = now;
 			this.options.rootElement.style.cursor = cursor ?? '';
 		},
 		pointerup: (event: PointerEvent): void => {
@@ -99,40 +90,44 @@ export class GrippyContainer {
 
 	public getContainerRect(): Rectangle {
 		const rectangle = this.container.getBoundingClientRect();
+		const zoom = this.options.zoom || 1;
 
 		return {
-			height: rectangle.height * this.options.zoom,
-			width: rectangle.width * this.options.zoom,
-			x: rectangle.x * this.options.zoom,
-			y: rectangle.y * this.options.zoom,
+			height: rectangle.height / zoom,
+			width: rectangle.width / zoom,
+			x: rectangle.x / zoom,
+			y: rectangle.y / zoom,
 		};
 	}
 
 	public offsetWithContainer(vec: Vec2): Vec2 {
-		const offset = this.getContainerRect();
+		const containerRect = this.container.getBoundingClientRect();
+		const zoom = this.options.zoom || 1;
 		return {
-			x: vec.x - offset.x,
-			y: vec.y - offset.y,
+			x: (vec.x - containerRect.x) / zoom,
+			y: (vec.y - containerRect.y) / zoom,
 		};
 	}
 
 	public getEventPositionWithOffset(event: PointerEvent): Vec2 {
-		const offset = this.getContainerRect();
+		const containerRect = this.container.getBoundingClientRect();
+		const zoom = this.options.zoom || 1;
 
 		return {
-			x: (event.x - offset.x) / this.options.zoom,
-			y: (event.y - offset.y) / this.options.zoom,
+			x: (event.clientX - containerRect.x) / zoom,
+			y: (event.clientY - containerRect.y) / zoom,
 		};
 	}
 
 	public zoomRectangle(rectangle: Rectangle): Rectangle {
 		const containerRectangle = this.container.getBoundingClientRect();
+		const zoom = this.options.zoom || 1;
 
 		return {
-			height: rectangle.height * this.options.zoom,
-			width: rectangle.width * this.options.zoom,
-			x: (rectangle.x - containerRectangle.x) * this.options.zoom,
-			y: (rectangle.y - containerRectangle.y) * this.options.zoom,
+			height: rectangle.height / zoom,
+			width: rectangle.width / zoom,
+			x: (rectangle.x - containerRectangle.x) / zoom,
+			y: (rectangle.y - containerRectangle.y) / zoom,
 		};
 	}
 
@@ -152,7 +147,9 @@ export class GrippyContainer {
 		const handlers = this.getFirstElementsHandlersInEvent(event);
 		if (handlers) {
 			for (const handler of handlers) {
-				this.activeHandlers.push(handler);
+				if (!this.activeHandlers.includes(handler)) {
+					this.activeHandlers.push(handler);
+				}
 			}
 		}
 	}
@@ -185,14 +182,16 @@ export class GrippyContainer {
 		handlerType: new (g: GrippyContainer, options: O) => Handler,
 		options: O,
 	): Handler {
-		let handlerInstance: Handler;
-		const handlers = this.handlersByHandleElement.get(options.target) ?? [];
-		const existingHandler = handlers.find((handler) => handler instanceof handlerType);
+		const handlers = this.handlersByHandleElement.get(options.handle) ?? [];
+		const existingHandler = handlers.find(
+			(handler) =>
+				handler instanceof handlerType && handler.options.target === options.target,
+		);
 
 		if (existingHandler) {
 			return existingHandler;
 		} else {
-			handlerInstance = new handlerType(this, options);
+			const handlerInstance = new handlerType(this, options);
 			handlers.push(handlerInstance);
 			this.handlersByHandleElement.set(options.handle, handlers);
 			this.allHandlers.add(handlerInstance);
@@ -205,14 +204,20 @@ export class GrippyContainer {
 	 * Used by handlers when they unsubscribe
 	 */
 	public removeHandler(handler: Handler): void {
-		const elementsHandlers = this.handlersByHandleElement.get(handler.options.target);
+		const handle = handler.options.handle ?? handler.options.target;
+		const elementsHandlers = this.handlersByHandleElement.get(handle);
 		if (elementsHandlers) {
-			elementsHandlers.splice(elementsHandlers.indexOf(handler), 1);
-			if (elementsHandlers.length === 0) {
-				this.handlersByHandleElement.delete(handler.options.target);
-				this.allHandlers.delete(handler);
-				handler.destroy?.();
+			const idx = elementsHandlers.indexOf(handler);
+			if (idx !== -1) {
+				elementsHandlers.splice(idx, 1);
 			}
+			if (elementsHandlers.length === 0) {
+				this.handlersByHandleElement.delete(handle);
+			}
+		}
+		this.activeHandlers = this.activeHandlers.filter((active) => active !== handler);
+		if (this.allHandlers.delete(handler)) {
+			handler.destroy?.();
 		}
 	}
 

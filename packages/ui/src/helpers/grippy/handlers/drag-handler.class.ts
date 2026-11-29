@@ -70,8 +70,8 @@ export const calculateCursorData = (
 	const client: Vec2 = container.getEventPositionWithOffset(event);
 
 	const delta: Vec2 = {
-		x: client.x - context.lastPointerPositon.x,
-		y: client.y - context.lastPointerPositon.y,
+		x: client.x - context.lastPointerPosition.x,
+		y: client.y - context.lastPointerPosition.y,
 	};
 
 	const total: Vec2 = {
@@ -107,7 +107,7 @@ export class DragHandler extends Handler<NormalizeDragHandlerOptions> {
 	begin(event: PointerEvent): void {
 		this.actionContext = {
 			pointerOrigin: this.container.getEventPositionWithOffset(event),
-			lastPointerPositon: this.container.getEventPositionWithOffset(event),
+			lastPointerPosition: this.container.getEventPositionWithOffset(event),
 			originalSize: this.container.zoomRectangle(this.options.target.getBoundingClientRect()),
 			initialEvent: event,
 		};
@@ -130,7 +130,7 @@ export class DragHandler extends Handler<NormalizeDragHandlerOptions> {
 				cursor,
 			});
 
-			this.actionContext.lastPointerPositon = cursor.client;
+			this.actionContext.lastPointerPosition = cursor.client;
 		}
 	}
 

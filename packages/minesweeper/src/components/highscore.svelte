@@ -20,7 +20,7 @@
 	</div>
 	<div class="highscore">
 		<div class="column-layout">
-			{#each $highscoreEntries$ as highscoreEntry (highscoreEntry.timeStamp)}
+			{#each $highscoreEntries$ as highscoreEntry, index (index)}
 				<span class="title">{highscoreEntry.title}</span>
 				<span class="time">{highscoreEntry.timeStamp}</span>
 				<span class="description">({highscoreEntry.description})</span>

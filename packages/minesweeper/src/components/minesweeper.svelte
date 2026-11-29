@@ -28,7 +28,7 @@
 	});
 </script>
 
-<div class="game w2k-scheme-classic" class:w2k-scheme-classic={!$unlockedScheme$}>
+<div class="game" class:w2k={!$unlockedScheme$} class:classic-scheme={!$unlockedScheme$}>
 	<Panel class="stats">
 		<Observer observable={internals.remainingMines$}>
 			{#snippet children({ next }: { next: number })}

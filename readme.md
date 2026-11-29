@@ -73,10 +73,6 @@ Here's a screencapture from a Windows NT 2000 Virtual Machine:
   - Unlocking the scheme (The original used W98 colors regardless of your
     scheme)
 
-## Known bugs
-
-- Shortcuts do not work.
-
 ## Planned features
 
 - Cheese Terminator

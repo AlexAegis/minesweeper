@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { KeyboardEventHandler } from 'svelte/elements';
+	import { portal } from '../helpers/portal.action';
 
 	interface Props {
 		backdropCanClose?: boolean;
@@ -27,16 +28,16 @@
 	}
 
 	export function close(_event?: CustomEvent<undefined>) {
-		// Let stuff clear itself
-		setTimeout(() => {
-			isOpen = false;
-		}, 0);
+		isOpen = false;
 	}
 
 	function backdropClick(event: MouseEvent) {
+		if (event.target !== event.currentTarget) {
+			return;
+		}
 		if (backdropCanClose) {
 			close();
-		} else if ((event.target as Element).className.includes('modal')) {
+		} else {
 			onError?.();
 		}
 	}
@@ -44,6 +45,7 @@
 
 {#if isOpen}
 	<div
+		use:portal={'#desktop'}
 		class="modal-backdrop"
 		role="button"
 		aria-roledescription="closes the modal"

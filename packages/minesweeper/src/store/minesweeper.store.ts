@@ -1,4 +1,3 @@
-import { isNotNullish, shuffleArray } from '@alexaegis/common';
 import {
 	Slice,
 	entitySliceReducer,
@@ -15,6 +14,7 @@ import {
 	merge,
 	of,
 	shareReplay,
+	skip,
 	startWith,
 	switchMap,
 	take,
@@ -33,7 +33,6 @@ import {
 	isGameWon,
 } from '../interfaces/game-state.enum.js';
 import {
-	TileMark,
 	getNextTileMark,
 	isEmptyTileMark,
 	isFlagTileMark,
@@ -43,113 +42,26 @@ import {
 	type WinData,
 } from '../interfaces/index.js';
 import {
+	CLASSIC_GAME_PRESETS,
+	generateGameInstance,
+	getNeighbouringCoordinateKeys,
+	getNeighbouringTiles,
+	isALoseState,
+	isAWinState,
+	revealEndStateReducer,
+	selectNRandomTiles,
+	spillOnSafeTiles,
+} from './minesweeper-board.helpers.js';
+import {
 	SmileyState,
 	type Game,
-	type GameInstance,
 	type HighscoreEntry,
 	type TileState,
 } from './minesweeper.interface.js';
 
+export { CLASSIC_GAME_PRESETS };
+
 export const MS_TAG = '[minesweeper]';
-
-/**
- * Take all tiles, shuffle them, take the first n amount, those will be the mines
- */
-const selectNRandomTiles = (
-	tiles: CoordinateLike[],
-	safeCoordinate: CoordinateLike,
-	amount: number,
-): CoordinateLike[] => {
-	const tilesCopy = tiles.filter(
-		(tile) => tile.x !== safeCoordinate.x || tile.y !== safeCoordinate.y,
-	);
-	shuffleArray(tilesCopy);
-	return tilesCopy.splice(0, amount).map((tile) => ({ x: tile.x, y: tile.y }) as CoordinateLike);
-};
-
-const isAWinState = (tiles: TileState[]): boolean =>
-	tiles.every((tile) => (tile.isMine && !tile.revealed) || (!tile.isMine && tile.revealed));
-const isALoseState = (tiles: TileState[]): boolean =>
-	tiles.some((tile) => tile.isMine && tile.revealed);
-const revealEndStateReducer = (
-	tiles: Record<CoordinateKey, TileState>,
-	revealedTileKey: CoordinateKey,
-): Record<CoordinateKey, TileState> =>
-	(Object.entries(tiles) as [CoordinateKey, TileState][]).reduce<
-		Record<CoordinateKey, TileState>
-	>((acc, [tileKey, tile]) => {
-		if (isFlagTileMark(tile.mark) && !tile.isMine) {
-			acc[tileKey] = {
-				...tile,
-				disabled: true,
-				revealed: true,
-				guessedWrong: true,
-			};
-		} else if (!isFlagTileMark(tile.mark) && tile.isMine) {
-			acc[tileKey] = {
-				...tile,
-				disabled: true,
-				revealed: true,
-				guessedWrong: tileKey === revealedTileKey,
-			};
-		} else {
-			acc[tileKey] = { ...tile, disabled: true };
-		}
-		return acc;
-	}, {});
-
-const initialTile: TileState = {
-	x: 0,
-	y: 0,
-	pressed: false,
-	revealed: false,
-	value: 0,
-	isMine: false,
-	mark: TileMark.EMPTY,
-	guessedWrong: false,
-	disabled: false,
-};
-
-const generateGameInstance = (settings: GamePreset): GameInstance => {
-	const gameInstanceInitialState: GameInstance = {
-		settings,
-		elapsedTime: 0,
-		clickCount: 0,
-		gameState: GameState.READY_TO_START,
-		tiles: {},
-		cheated: false,
-	};
-
-	for (let x = 0; x < settings.width; x++) {
-		for (let y = 0; y < settings.height; y++) {
-			gameInstanceInitialState.tiles[Coordinate.keyOf(x, y)] = {
-				...initialTile,
-				x,
-				y,
-			};
-		}
-	}
-
-	return gameInstanceInitialState;
-};
-
-export const CLASSIC_GAME_PRESETS = {
-	beginner: {
-		width: 9,
-		height: 9,
-		mineCount: 10,
-	},
-	intermediate: {
-		width: 16,
-		height: 16,
-		mineCount: 40,
-	},
-	expert: {
-		width: 30,
-		height: 16,
-		mineCount: 99,
-	},
-};
 
 const TIME_TICKRATE_MS = 1000;
 
@@ -347,12 +259,10 @@ export const createMineSweeperGame = (
 		filter((won) => won),
 	);
 
-	const isGameLost$ = gameState$.pipe(map(isGameLost));
-
 	const isGameEnded$ = gameState$.pipe(
 		map((gameState) => isGameLost(gameState) || isGameWon(gameState)),
 	);
-	const gameEnded$ = isGameLost$.pipe(
+	const gameEnded$ = isGameEnded$.pipe(
 		distinctUntilChanged(),
 		filter((ended) => ended),
 	);
@@ -363,71 +273,24 @@ export const createMineSweeperGame = (
 
 	const elapsedSeconds$ = elapsedTime$.pipe(map((elapsedTime) => Math.floor(elapsedTime / 1000)));
 
-	const getNeighbouringCoordinates = (coordinate: CoordinateLike): CoordinateLike[] =>
-		Object.values(Coordinate.directions).map((direction) => ({
-			x: coordinate.x + direction.x,
-			y: coordinate.y + direction.y,
-		}));
-
-	const getNeighbouringCoordinateKeys = (
-		tiles: Record<CoordinateKey, TileState>,
-		coordinate: CoordinateLike,
-	): CoordinateKey[] =>
-		getNeighbouringCoordinates(coordinate)
-			.map(Coordinate.keyOf)
-			.filter((neighbourKey) => Object.hasOwn(tiles, neighbourKey));
-
-	const getNeighbouringTiles = (
-		tiles: Record<CoordinateKey, TileState>,
-		coordinate: CoordinateLike,
-	): TileState[] =>
-		getNeighbouringCoordinateKeys(tiles, coordinate)
-			.map((tileKey) => tiles[tileKey])
-			.filter(isNotNullish);
-
-	/**
-	 * Collects all tiles that either have no neighbouring mines or a neighbour of such tile
-	 */
-	const spillOnSafeTiles = (
-		tiles: Record<CoordinateKey, TileState>,
-		key: CoordinateKey,
-		checked: Set<CoordinateKey> = new Set(),
-	): CoordinateKey[] => {
-		const tile = tiles[key];
-		if (!tile) {
-			return [];
-		}
-
-		if (checked.has(key)) {
-			return [];
-		} else {
-			checked.add(key);
-		}
-		if (!tile.isMine && tile.value === 0) {
-			return [
-				key,
-				...getNeighbouringCoordinateKeys(tiles, tile).flatMap((neighbour) =>
-					spillOnSafeTiles(tiles, neighbour, checked),
-				),
-			];
-		} else if (tile.isMine) {
-			return [];
-		} else {
-			return [key];
-		}
-	};
+	const unpressAllTiles = entitySliceReducer<
+		Record<CoordinateKey, TileState>,
+		CoordinateKey,
+		TileState,
+		undefined
+	>((_key, tile) => (tile.pressed ? { ...tile, pressed: false } : undefined));
 
 	const tilesSlice$ = gameInstance$.slice('tiles', {
 		reducers: [
 			minesweeperActions.tileActions.depressTile.reduce(
 				entitySliceReducerWithPrecompute(
 					(state, payload) => ({
-						neighbours: getNeighbouringCoordinateKeys(state, payload),
+						neighbours: new Set(getNeighbouringCoordinateKeys(state, payload)),
 						sourceTile: state[Coordinate.keyOf(payload)],
 					}),
 					(key, tile, payload, { neighbours, sourceTile }) => {
 						const isSameTile = Coordinate.keyOf(payload) === key;
-						const isANeighbour = neighbours.includes(key);
+						const isANeighbour = neighbours.has(key);
 
 						return !tile.revealed &&
 							isEmptyTileMark(tile.mark) &&
@@ -440,7 +303,7 @@ export const createMineSweeperGame = (
 			minesweeperActions.tileActions.markTile.reduce(
 				entitySliceReducerWithPrecompute(
 					(state, payload) => ({
-						neighbours: getNeighbouringCoordinateKeys(state, payload),
+						neighbours: new Set(getNeighbouringCoordinateKeys(state, payload)),
 					}),
 					(key, tile, payload, { neighbours }) => {
 						if (!tile.revealed && Coordinate.equal(tile, payload)) {
@@ -449,13 +312,13 @@ export const createMineSweeperGame = (
 								mark: getNextTileMark(tile.mark),
 								pressed: false,
 							};
-						} else if (!tile.revealed && neighbours.includes(key)) {
+						} else if (!tile.revealed && tile.pressed && neighbours.has(key)) {
 							return {
 								...tile,
 								pressed: false,
 							};
 						} else {
-							return tile;
+							return undefined;
 						}
 					},
 				),
@@ -464,13 +327,15 @@ export const createMineSweeperGame = (
 				entitySliceReducerWithPrecompute(
 					(state, revealedTileCoord) => ({
 						revealedTileCoordKey: Coordinate.keyOf(revealedTileCoord),
-						pressedNeighbourkeys: getNeighbouringTiles(state, revealedTileCoord)
-							.filter((neighbour) => neighbour.pressed)
-							.map((coord) => Coordinate.keyOf(coord)),
+						pressedNeighbourKeys: new Set(
+							getNeighbouringTiles(state, revealedTileCoord)
+								.filter((neighbour) => neighbour.pressed)
+								.map((coord) => Coordinate.keyOf(coord)),
+						),
 					}),
-					(key, tile, _payload, { revealedTileCoordKey, pressedNeighbourkeys }) => {
+					(key, tile, _payload, { revealedTileCoordKey, pressedNeighbourKeys }) => {
 						return (revealedTileCoordKey === key && tile.pressed) ||
-							pressedNeighbourkeys.includes(key)
+							pressedNeighbourKeys.has(key)
 							? { ...tile, pressed: false }
 							: undefined;
 					},
@@ -486,7 +351,6 @@ export const createMineSweeperGame = (
 							revealedTileCoord,
 						);
 						const neighbours = getNeighbouringTiles(state, revealedTileCoord);
-						// const neighbourCount = neighbours.length;
 						const neighbouringMines = neighbours.filter(
 							(neighbour) => neighbour.isMine,
 						).length;
@@ -497,22 +361,28 @@ export const createMineSweeperGame = (
 							isQuestionTileMark(neighbour.mark),
 						).length;
 						const canRevealNeighbours =
+							Boolean(revealedTile?.revealed) &&
 							neighbouringMines === flaggedNeighbours &&
 							uncertainNeighbours === 0 &&
 							isEmptyTileMark(revealedTile?.mark);
 
 						const checked = new Set<CoordinateKey>();
-						const spill = spillOnSafeTiles(state, revealedTileKey, checked);
+						const spillSet = new Set<CoordinateKey>();
+						if (isEmptyTileMark(revealedTile?.mark)) {
+							spillOnSafeTiles(state, revealedTileKey, checked, spillSet);
+						}
 						if (canRevealNeighbours) {
 							for (const neighbourKey of neighbourKeys) {
-								spill.push(...spillOnSafeTiles(state, neighbourKey, checked));
+								if (isEmptyTileMark(state[neighbourKey]?.mark)) {
+									spillOnSafeTiles(state, neighbourKey, checked, spillSet);
+								}
 							}
 						}
 
 						return {
-							spill,
+							spillSet,
 							canRevealNeighbours,
-							neighbourKeys,
+							neighbourKeySet: new Set(neighbourKeys),
 							revealedTileKey,
 						};
 					},
@@ -520,15 +390,15 @@ export const createMineSweeperGame = (
 						key,
 						tile,
 						_revealedTile,
-						{ spill, canRevealNeighbours, revealedTileKey, neighbourKeys },
+						{ spillSet, canRevealNeighbours, revealedTileKey, neighbourKeySet },
 					) => {
-						if (!tile.revealed && (revealedTileKey === key || spill.includes(key))) {
+						if (!tile.revealed && (revealedTileKey === key || spillSet.has(key))) {
 							return isEmptyTileMark(tile.mark)
 								? { ...tile, revealed: true, pressed: false }
 								: { ...tile, pressed: false };
 						} else if (
 							canRevealNeighbours &&
-							neighbourKeys.includes(key) &&
+							neighbourKeySet.has(key) &&
 							isEmptyTileMark(tile.mark)
 						) {
 							return { ...tile, revealed: true, pressed: false };
@@ -540,21 +410,28 @@ export const createMineSweeperGame = (
 					},
 				),
 			),
-			minesweeperActions.clickActions.globalCancel.reduce(
-				entitySliceReducer((_key, tile) => {
-					return tile.pressed ? { ...tile, pressed: false } : tile;
-				}),
+			minesweeperActions.clickActions.globalCancel.reduce((state) =>
+				Object.values(state).some((tile) => tile.pressed)
+					? unpressAllTiles(state, undefined)
+					: state,
 			),
 		],
 	});
 
-	const tiles$ = tilesSlice$.pipe(map((tiles) => Object.values(tiles)));
-	const tilesFlagged$ = tiles$.pipe(
-		map((tiles) => tiles.filter((tile) => isFlagTileMark(tile.mark)).length),
+	const tiles$ = tilesSlice$.pipe(
+		map((tiles) => Object.values(tiles)),
+		shareReplay({ bufferSize: 1, refCount: true }),
 	);
-	const tilesPressed$ = tiles$.pipe(map((tiles) => tiles.filter((tile) => tile.pressed)));
-
-	const isATilePressed$ = tilesPressed$.pipe(map((tilesPressed) => tilesPressed.length > 0));
+	const tilesFlagged$ = tiles$.pipe(
+		map((tiles) =>
+			tiles.reduce((count, tile) => count + (isFlagTileMark(tile.mark) ? 1 : 0), 0),
+		),
+		distinctUntilChanged(),
+	);
+	const isATilePressed$ = tiles$.pipe(
+		map((tiles) => tiles.some((tile) => tile.pressed)),
+		distinctUntilChanged(),
+	);
 
 	const mineCount$ = gameSettings$.slice('mineCount');
 
@@ -588,7 +465,6 @@ export const createMineSweeperGame = (
 	game$.createEffect(
 		merge(documentPointerUp$, documentMouseLeave$).pipe(
 			map(() => minesweeperActions.clickActions.globalCancel.makePacket(undefined)),
-			map(() => undefined),
 		),
 	);
 
@@ -703,13 +579,15 @@ export const createMineSweeperGame = (
 
 	game$.createEffect(
 		unlockedResize$.pipe(
-			map((unlockedResize) => {
-				return windowSlice?.updateAction.makePacket({
-					resizable: unlockedResize,
-					width: 0,
-					height: 0,
-				});
-			}),
+			distinctUntilChanged(),
+			skip(1),
+			map((unlockedResize) =>
+				windowSlice?.updateAction.makePacket(
+					unlockedResize
+						? { resizable: true }
+						: { resizable: false, width: 0, height: 0 },
+				),
+			),
 		),
 	);
 

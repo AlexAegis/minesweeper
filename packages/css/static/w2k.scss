@@ -56,9 +56,9 @@ body {
 	--win-3d-objects-color-l-darker-1: calc(var(--win-3d-objects-shade-source-l) * (0.66));
 	--win-3d-objects-color-l-darker-2: calc(var(--win-3d-objects-color-l-darker-1) * 2 / 3);
 	--win-3d-objects-color-l-darker-3: calc(var(--win-3d-objects-color-l-darker-2) * 2 / 3);
-	--win-3d-objects-color-l-ligher-1: calc(var(--win-3d-objects-shade-source-l) / 2 * 3);
-	--win-3d-objects-color-l-ligher-2: calc(var(--win-3d-objects-color-l-ligher-1) / 2 * 3);
-	--win-3d-objects-color-l-ligher-3: calc(var(--win-3d-objects-color-l-ligher-2) / 2 * 3);
+	--win-3d-objects-color-l-lighter-1: calc(var(--win-3d-objects-shade-source-l) / 2 * 3);
+	--win-3d-objects-color-l-lighter-2: calc(var(--win-3d-objects-color-l-lighter-1) / 2 * 3);
+	--win-3d-objects-color-l-lighter-3: calc(var(--win-3d-objects-color-l-lighter-2) / 2 * 3);
 	--win-3d-objects-color-darker-1: hsl(
 		var(--win-3d-objects-shade-source-h) var(--win-3d-objects-shade-source-s)
 			var(--win-3d-objects-color-l-darker-1)
@@ -73,15 +73,15 @@ body {
 	);
 	--win-3d-objects-color-lighter-1: hsl(
 		var(--win-3d-objects-shade-source-h) var(--win-3d-objects-shade-source-s)
-			var(--win-3d-objects-color-l-ligher-1)
+			var(--win-3d-objects-color-l-lighter-1)
 	);
 	--win-3d-objects-color-lighter-2: hsl(
 		var(--win-3d-objects-shade-source-h) var(--win-3d-objects-shade-source-s)
-			var(--win-3d-objects-color-l-ligher-2)
+			var(--win-3d-objects-color-l-lighter-2)
 	);
 	--win-3d-objects-color-lighter-3: hsl(
 		var(--win-3d-objects-shade-source-h) var(--win-3d-objects-shade-source-s)
-			var(--win-3d-objects-color-l-ligher-3)
+			var(--win-3d-objects-color-l-lighter-3)
 	);
 	--win-large-icon-size: 32px;
 	--win-shortcut-size: 72px;
@@ -210,14 +210,9 @@ body {
 	button,
 	.panel {
 		box-sizing: border-box;
-		border: #eee;
 		border-style: none;
 		border-spacing: 3px;
-		border-width: 3px;
-		border-left: 1px;
-		border-top: 1px;
-		border-right: 2px;
-		border-bottom: 2px;
+		border-width: 1px 2px 2px 1px;
 		outline-width: 0;
 		background: var(--win-3d-objects-color);
 		padding: 1px;
@@ -1191,7 +1186,6 @@ body {
 	}
 
 	.modal-backdrop {
-		position: absolute;
 		position: fixed;
 		height: 100svh;
 		width: 100svw;

@@ -11,7 +11,7 @@
 		w2kShutdownIconLarge,
 	} from '../assets/icons';
 	import { githubIcon } from '../assets/misc';
-	import { readGlobal } from '../helpers/w2k-globals';
+	import { getPointerLocalPosition } from '../helpers/w2k-globals';
 	import type { DesktopSlice, ProgramState } from '../store';
 	import { ButtonLook } from './button-look.enum';
 	import Button from './button.svelte';
@@ -32,7 +32,8 @@
 	let activeSchemeKind$ = $derived(desktopSlice.activeSchemeKind$);
 	let debug$ = $derived(desktopSlice.desktop$.internals.debug$);
 
-	let contextMenuPosition: CoordinateLike | undefined = $state(undefined);
+	let contextMenu: { program: ProgramState; position: CoordinateLike } | undefined =
+		$state(undefined);
 
 	// svelte-ignore state_referenced_locally
 	const closeEffect = desktopSlice.desktop$.createEffect(
@@ -41,7 +42,10 @@
 				if (event.button !== 0) {
 					return false;
 				}
-				const elementsUnderPointer = document.elementsFromPoint(event.pageX, event.pageY);
+				const elementsUnderPointer = document.elementsFromPoint(
+					event.clientX,
+					event.clientY,
+				);
 				return (
 					(!elementsUnderPointer.includes(startMenu) &&
 						!elementsUnderPointer.includes(startButton)) ||
@@ -66,7 +70,7 @@
 			<div>{PACKAGE_NAME_AND_VERSION}</div>
 		</div>
 		<div class="content">
-			{#each $programKeys$ as programKey}
+			{#each $programKeys$ as programKey (programKey)}
 				<Observer observable={desktopSlice.dicedPrograms.get(programKey)}>
 					{#snippet children({ next }: { next: ProgramState })}
 						<Button
@@ -78,12 +82,13 @@
 								);
 							}}
 							oncontextmenu={(event) => {
-								contextMenuPosition = contextMenuPosition
-									? undefined
-									: {
-											x: event.pageX / readGlobal('w2kZoom'),
-											y: event.pageY / readGlobal('w2kZoom'),
-										};
+								contextMenu =
+									contextMenu?.program.name === next.name
+										? undefined
+										: {
+												program: next,
+												position: getPointerLocalPosition(event),
+											};
 							}}
 						>
 							<Image
@@ -94,22 +99,31 @@
 							/>
 							{next.initialWindowState.title}
 						</Button>
-
-						<ContextMenu bind:position={contextMenuPosition}>
-							<Button
-								look={ButtonLook.CONTEXT_MENU_ITEM}
-								onclick={() => {
-									desktopSlice.shortcuts$.internals.shortcutsActions.spawnShortcut.next(
-										next,
-									);
-								}}
-							>
-								Create Shortcut
-							</Button>
-						</ContextMenu>
 					{/snippet}
 				</Observer>
 			{/each}
+
+			<ContextMenu
+				position={contextMenu?.position}
+				onDismiss={() => {
+					contextMenu = undefined;
+				}}
+			>
+				{#if contextMenu}
+					<Button
+						look={ButtonLook.CONTEXT_MENU_ITEM}
+						onclick={() => {
+							if (contextMenu) {
+								desktopSlice.shortcuts$.internals.shortcutsActions.spawnShortcut.next(
+									contextMenu.program,
+								);
+							}
+						}}
+					>
+						Create Shortcut
+					</Button>
+				{/if}
+			</ContextMenu>
 
 			<hr />
 
@@ -165,7 +179,8 @@
 			<Button
 				look={ButtonLook.START_MENU_ITEM}
 				class="flat"
-				onFire={() => window.open(packageMetadata.homepage, '_blank')}
+				onFire={() =>
+					window.open(packageMetadata.homepage, '_blank', 'noopener,noreferrer')}
 			>
 				<Image height={iconSize} width={iconSize} src={githubIcon} />
 				Github
